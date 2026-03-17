@@ -1,6 +1,13 @@
 /**
  * Server-side hexagonal grid rendering using Sharp
- * Parses hexagon SVG templates and renders variants with proper hex clipping
+ *
+ * Strategy:
+ *  1. Render the SVG template file directly via Sharp as the base canvas
+ *     (sharp(file) uses librsvg and works on Windows prebuilts)
+ *  2. For each slot, clip the member photo to the hex shape using a
+ *     SLOT-LOCAL mask SVG (small, bbox-sized) rather than full-canvas SVG
+ *     composite inputs (which are unreliable in some environments)
+ *  3. Composite the clipped photos onto the rendered template
  */
 
 import sharp from 'sharp';
@@ -12,34 +19,97 @@ import fetch from 'node-fetch';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Path to hexagon SVG templates (frontend location)
 const HEXAGON_SVG_DIR = path.resolve(__dirname, '../../src/components/hexagon');
 
-// Configuration
 const MAX_CONCURRENT_FETCHES = 5;
 const IMAGE_FETCH_TIMEOUT_MS = 30000;
 
-// Output settings - compressed for efficiency
 const OUTPUT_CONFIG = {
-    width: 1200,       // Reduced for efficiency
-    height: 1900,      // Portrait ratio matching hex templates
+    width: 1200,
+    height: 1900,
     quality: 85,
     format: 'jpeg'
 };
 
-// Placeholders
-const PLACEHOLDER_FEMALE_COLOR = '#e5e7eb';
-const PLACEHOLDER_MALE_COLOR = '#d1d5db';
+// ─── Matrix helpers ──────────────────────────────────────────────────────────
+
+function applyMatrix(m, x, y) {
+    return {
+        x: m[0] * x + m[2] * y + m[4],
+        y: m[1] * x + m[3] * y + m[5],
+    };
+}
+
+function parseMatrixTransform(transformStr) {
+    if (!transformStr) return null;
+    const m = transformStr.match(
+        /matrix\(\s*([-\d.e+]+)\s*,\s*([-\d.e+]+)\s*,\s*([-\d.e+]+)\s*,\s*([-\d.e+]+)\s*,\s*([-\d.e+]+)\s*,\s*([-\d.e+]+)\s*\)/i
+    );
+    if (!m) return null;
+    return [
+        parseFloat(m[1]), parseFloat(m[2]),
+        parseFloat(m[3]), parseFloat(m[4]),
+        parseFloat(m[5]), parseFloat(m[6])
+    ];
+}
 
 /**
- * Parse hexagon SVG and extract slot information
- * Mirrors frontend HexagonSvgGrid parsing logic
+ * Extract vertices from a path `d` attribute.
+ * Handles absolute M/L and relative m/l/v/h commands.
+ * Returns [{x, y}, …] in local coordinates.
  */
-const parseHexagonSvg = async (memberCount) => {
-    const svgPath = path.join(HEXAGON_SVG_DIR, `${memberCount}.svg`);
+function extractPathVertices(d) {
+    const vertices = [];
+    const tokens = d.match(/[MmLlHhVvZz]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g);
+    if (!tokens) return vertices;
 
+    let cx = 0, cy = 0;
+    let i = 0;
+
+    const nextNum = () => parseFloat(tokens[i++]);
+    const hasNum = () => i < tokens.length && tokens[i] !== undefined && !isNaN(parseFloat(tokens[i]));
+
+    while (i < tokens.length) {
+        const cmd = tokens[i++];
+        if (cmd === 'M') {
+            cx = nextNum(); cy = nextNum();
+            vertices.push({ x: cx, y: cy });
+            while (hasNum()) { cx = nextNum(); cy = nextNum(); vertices.push({ x: cx, y: cy }); }
+        } else if (cmd === 'm') {
+            cx += nextNum(); cy += nextNum();
+            vertices.push({ x: cx, y: cy });
+            while (hasNum()) { cx += nextNum(); cy += nextNum(); vertices.push({ x: cx, y: cy }); }
+        } else if (cmd === 'L') {
+            while (hasNum()) { cx = nextNum(); cy = nextNum(); vertices.push({ x: cx, y: cy }); }
+        } else if (cmd === 'l') {
+            while (hasNum()) { cx += nextNum(); cy += nextNum(); vertices.push({ x: cx, y: cy }); }
+        } else if (cmd === 'H') {
+            while (hasNum()) { cx = nextNum(); vertices.push({ x: cx, y: cy }); }
+        } else if (cmd === 'h') {
+            while (hasNum()) { cx += nextNum(); vertices.push({ x: cx, y: cy }); }
+        } else if (cmd === 'V') {
+            while (hasNum()) { cy = nextNum(); vertices.push({ x: cx, y: cy }); }
+        } else if (cmd === 'v') {
+            while (hasNum()) { cy += nextNum(); vertices.push({ x: cx, y: cy }); }
+        } else if (cmd === 'Z' || cmd === 'z') {
+            /* close path */
+        }
+        // ignore curves – use vertices already collected
+    }
+    return vertices;
+}
+
+// ─── SVG template parser ─────────────────────────────────────────────────────
+
+/**
+ * Parse hexagon SVG and return ordered slot list.
+ * Each slot: { isCenter, bbox: {x,y,w,h}, cx, cy, globalVertices: [{x,y},…], area }
+ * Coordinates are in the SVG viewBox space.
+ */
+export const parseHexagonSvg = async (memberCount) => {
+    const svgPath = path.join(HEXAGON_SVG_DIR, `${memberCount}.svg`);
     if (!fs.existsSync(svgPath)) {
-        console.warn(`[HexRender] No SVG template found for ${memberCount} members`);
+        console.warn(`[HexRender] No SVG template for ${memberCount} members`);
         return null;
     }
 
@@ -56,388 +126,351 @@ const parseHexagonSvg = async (memberCount) => {
             }
         }
 
-        // Extract polygons
-        const polygonRegex = /<polygon[^>]*points="([^"]+)"[^>]*>/g;
         const slots = [];
-        let match;
 
-        while ((match = polygonRegex.exec(svgContent)) !== null) {
-            const pointsStr = match[1].trim();
-            const coords = pointsStr.split(/[\s,]+/).map(Number);
+        // ── Try <polygon> first ──────────────────────────────────────────────
+        const polygonRegex = /<polygon[^>]*points="([^"]+)"[^>]*/g;
+        let m;
+        while ((m = polygonRegex.exec(svgContent)) !== null) {
+            const coords = m[1].trim().split(/[\s,]+/).map(Number);
+            if (coords.length < 6) continue;
 
-            if (coords.length >= 6) {
-                let sumX = 0, sumY = 0, n = 0;
-                let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            const pts = [];
+            for (let i = 0; i + 1 < coords.length; i += 2)
+                pts.push({ x: coords[i], y: coords[i + 1] });
 
-                for (let i = 0; i < coords.length; i += 2) {
-                    const x = coords[i];
-                    const y = coords[i + 1];
-                    sumX += x;
-                    sumY += y;
-                    n++;
-                    minX = Math.min(minX, x);
-                    minY = Math.min(minY, y);
-                    maxX = Math.max(maxX, x);
-                    maxY = Math.max(maxY, y);
-                }
+            const stat = vertexStats(pts);
+            if (!stat) continue;
+            slots.push({ ...stat, globalVertices: pts, pointCount: pts.length });
+        }
 
-                const cx = n > 0 ? sumX / n : 0;
-                const cy = n > 0 ? sumY / n : 0;
-                const bbox = {
-                    x: minX,
-                    y: minY,
-                    width: maxX - minX,
-                    height: maxY - minY,
-                };
+        // ── Fallback to <path> ───────────────────────────────────────────────
+        if (slots.length === 0) {
+            console.log(`[HexRender] No <polygon>, parsing <path> elements for ${memberCount} members`);
 
-                // Build SVG path from polygon points
-                const pathParts = ['M', String(coords[0]), String(coords[1])];
-                for (let i = 2; i < coords.length; i += 2) {
-                    pathParts.push('L', String(coords[i]), String(coords[i + 1]));
-                }
-                pathParts.push('Z');
+            // Match every self-closing or open path tag
+            const pathRegex = /<path\b([\s\S]*?)(?:\/>|>)/g;
+            while ((m = pathRegex.exec(svgContent)) !== null) {
+                const attrs = m[1];
+
+                // Skip text glyphs
+                if (/aria-label\s*=/.test(attrs)) continue;
+
+                // Skip fill:none
+                const fillAttr = (attrs.match(/fill="([^"]+)"/) || [])[1] || '';
+                const styleAttr = (attrs.match(/style="([^"]+)"/) || [])[1] || '';
+                if (
+                    fillAttr.toLowerCase() === 'none' ||
+                    /fill\s*:\s*none/i.test(styleAttr)
+                ) continue;
+
+                const dMatch = attrs.match(/\bd="([^"]+)"/);
+                if (!dMatch) continue;
+
+                const transformMatch = attrs.match(/transform="([^"]+)"/);
+                const matrix = parseMatrixTransform(
+                    transformMatch ? transformMatch[1] : null
+                );
+
+                const localVerts = extractPathVertices(dMatch[1]);
+                if (localVerts.length < 3) continue;
+
+                const globalVerts = matrix
+                    ? localVerts.map(v => applyMatrix(matrix, v.x, v.y))
+                    : localVerts;
+
+                const stat = vertexStats(globalVerts);
+                if (!stat) continue;
 
                 slots.push({
-                    id: `slot-${slots.length}`,
-                    path: pathParts.join(' '),
-                    pointCount: coords.length / 2,
-                    cx,
-                    cy,
-                    bbox,
-                    points: pointsStr
+                    ...stat,
+                    globalVertices: globalVerts,
+                    pointCount: globalVerts.length,
+                    area: stat.bbox.width * stat.bbox.height
                 });
             }
+
+            console.log(`[HexRender] Parsed ${slots.length} path slots for ${memberCount} members`);
         }
 
-        // Sort: center slot first (most points), then border slots clockwise
-        const maxPoints = Math.max(...slots.map(s => s.pointCount));
-        const centerSlots = slots.filter(s => s.pointCount === maxPoints && s.pointCount > 15);
-        const borderSlots = slots.filter(s => !(s.pointCount === maxPoints && s.pointCount > 15));
-
-        // Sort border slots clockwise from center
-        const centerX = viewBox.width / 2;
-        const centerY = viewBox.height / 2;
-        const sortedBorder = [...borderSlots].sort((a, b) => {
-            const angleA = Math.atan2(a.cy - centerY, a.cx - centerX);
-            const angleB = Math.atan2(b.cy - centerY, b.cx - centerX);
-            const normA = ((angleA + Math.PI / 2) + Math.PI * 2) % (Math.PI * 2);
-            const normB = ((angleB + Math.PI / 2) + Math.PI * 2) % (Math.PI * 2);
-            return normA - normB;
-        });
-
-        const orderedSlots = [
-            ...centerSlots.map(s => ({ ...s, isCenter: true })),
-            ...sortedBorder.map(s => ({ ...s, isCenter: false }))
-        ];
-
-        return { slots: orderedSlots, viewBox };
-    } catch (error) {
-        console.error(`[HexRender] Error parsing SVG for ${memberCount}:`, error);
-        return null;
-    }
-};
-
-/**
- * Apply Cloudinary face-crop transformation to URL
- */
-const applyFaceCropTransformation = (url, targetWidth, targetHeight) => {
-    if (!url || url.startsWith('data:')) return url;
-
-    const cloudinaryMatch = url.match(/^(https?:\/\/res\.cloudinary\.com\/[^\/]+\/)(?:image\/upload\/)?(.*)$/);
-
-    if (cloudinaryMatch) {
-        const [, baseUrl, imagePath] = cloudinaryMatch;
-        const transformation = `c_thumb,g_face,z_0.6,w_${targetWidth},h_${targetHeight},f_auto,q_auto`;
-        return `${baseUrl}image/upload/${transformation}/${imagePath.replace(/^v\d+\//, '')}`;
-    }
-
-    return url;
-};
-
-/**
- * Fetch image from URL and return as buffer
- */
-const fetchImageBuffer = async (url, targetWidth = 400, targetHeight = 500, timeout = IMAGE_FETCH_TIMEOUT_MS) => {
-    if (!url) return null;
-
-    try {
-        if (url.startsWith('data:')) {
-            const matches = url.match(/^data:image\/\w+;base64,(.+)$/);
-            if (!matches) return null;
-            return Buffer.from(matches[1], 'base64');
-        }
-
-        const transformedUrl = applyFaceCropTransformation(url, targetWidth, targetHeight);
-
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), timeout);
-
-        const response = await fetch(transformedUrl, {
-            signal: controller.signal,
-            headers: { 'User-Agent': 'SignatureDay-HexRenderer/1.0' }
-        });
-
-        clearTimeout(timeoutId);
-
-        if (!response.ok) {
-            console.warn(`[HexRender] Failed to fetch image: ${response.status}`);
+        if (slots.length === 0) {
+            console.warn(`[HexRender] No slots in SVG for ${memberCount} members`);
             return null;
         }
 
-        const arrayBuffer = await response.arrayBuffer();
-        return Buffer.from(arrayBuffer);
-    } catch (error) {
-        if (error.name === 'AbortError') {
-            console.warn(`[HexRender] Image fetch timeout`);
+        // ── Identify center ──────────────────────────────────────────────────
+        const hasLargePointCount = slots.some(s => s.pointCount > 15);
+        let centerSlots, borderSlots;
+        if (hasLargePointCount) {
+            const maxPts = Math.max(...slots.map(s => s.pointCount));
+            centerSlots = slots.filter(s => s.pointCount === maxPts && s.pointCount > 15);
+            borderSlots = slots.filter(s => !(s.pointCount === maxPts && s.pointCount > 15));
         } else {
-            console.warn(`[HexRender] Image fetch error: ${error.message}`);
+            const maxArea = Math.max(...slots.map(s => s.area || s.bbox.width * s.bbox.height));
+            centerSlots = slots.filter(s => (s.area || s.bbox.width * s.bbox.height) === maxArea);
+            borderSlots = slots.filter(s => (s.area || s.bbox.width * s.bbox.height) !== maxArea);
         }
+
+        // ── Sort border slots clockwise ───────────────────────────────────────
+        const vcx = viewBox.width / 2;
+        const vcy = viewBox.height / 2;
+        const sortedBorder = [...borderSlots].sort((a, b) => {
+            const normAngle = p =>
+                ((Math.atan2(p.cy - vcy, p.cx - vcx) + Math.PI / 2) + Math.PI * 2) % (Math.PI * 2);
+            return normAngle(a) - normAngle(b);
+        });
+
+        const ordered = [
+            ...centerSlots.map(s => ({ ...s, isCenter: true })),
+            ...sortedBorder.map(s => ({ ...s, isCenter: false })),
+        ];
+
+        console.log(
+            `[HexRender] ${ordered.length} slots (${centerSlots.length} center, ` +
+            `${sortedBorder.length} border) for ${memberCount} members`
+        );
+        return { slots: ordered, viewBox };
+    } catch (err) {
+        console.error(`[HexRender] Error parsing SVG for ${memberCount}:`, err);
         return null;
     }
 };
 
-/**
- * Create a placeholder image for missing photos
- */
-const createPlaceholder = async (width, height, isMale = false) => {
-    const color = isMale ? PLACEHOLDER_MALE_COLOR : PLACEHOLDER_FEMALE_COLOR;
-    const svg = `
-    <svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
-      <rect width="100%" height="100%" fill="${color}"/>
-      <text x="50%" y="50%" font-family="Arial, sans-serif" font-size="${Math.min(width, height) / 4}" 
+function vertexStats(pts) {
+    let sumX = 0, sumY = 0;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const { x, y } of pts) {
+        sumX += x; sumY += y;
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+    }
+    if (!Number.isFinite(minX) || maxX <= minX || maxY <= minY) return null;
+    const n = pts.length;
+    return {
+        cx: sumX / n, cy: sumY / n,
+        bbox: { x: minX, y: minY, width: maxX - minX, height: maxY - minY },
+        area: (maxX - minX) * (maxY - minY)
+    };
+}
+
+// ─── Image fetching ───────────────────────────────────────────────────────────
+
+const applyFaceCropTransformation = (url, tw, th, zoomLevel = 0.4) => {
+    if (!url || url.startsWith('data:')) return url;
+    const match = url.match(/^(https?:\/\/res\.cloudinary\.com\/[^\/]+\/)(?:image\/upload\/)?(.*)$/);
+    if (!match) return url;
+    const [, base, imgPath] = match;
+    const zoom = typeof zoomLevel === 'number' ? zoomLevel : 0.4;
+    return `${base}image/upload/c_thumb,g_auto:face,z_${zoom},ar_1:1,w_${tw},h_${th},f_auto,q_auto/${imgPath.replace(/^v\d+\//, '')}`;
+};
+
+const fetchImageBuffer = async (url, tw = 400, th = 500, zoomLevel = 0.4, timeout = IMAGE_FETCH_TIMEOUT_MS) => {
+    if (!url) return null;
+    try {
+        if (url.startsWith('data:')) {
+            const mm = url.match(/^data:image\/\w+;base64,(.+)$/);
+            return mm ? Buffer.from(mm[1], 'base64') : null;
+        }
+        const transformed = applyFaceCropTransformation(url, tw, th, zoomLevel);
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), timeout);
+        const res = await fetch(transformed, {
+            signal: ctrl.signal,
+            headers: { 'User-Agent': 'SignatureDay-HexRenderer/1.0' }
+        });
+        clearTimeout(tid);
+        if (!res.ok) { console.warn(`[HexRender] Fetch ${res.status}`); return null; }
+        return Buffer.from(await res.arrayBuffer());
+    } catch (e) {
+        console.warn(`[HexRender] Fetch error: ${e.message}`);
+        return null;
+    }
+};
+
+const createPlaceholder = async (w, h) => {
+    const svg = `<svg width="${w}" height="${h}" xmlns="http://www.w3.org/2000/svg">
+      <rect width="100%" height="100%" fill="#e5e7eb"/>
+      <text x="50%" y="50%" font-family="Arial" font-size="${Math.min(w, h) / 4}"
             fill="#9ca3af" text-anchor="middle" dominant-baseline="central">?</text>
-    </svg>
-  `;
+    </svg>`;
     return sharp(Buffer.from(svg)).png().toBuffer();
 };
 
-/**
- * Fetch all member images with rate limiting
- */
-const fetchImagesWithRateLimit = async (members, cellWidth, cellHeight, maxConcurrent = MAX_CONCURRENT_FETCHES) => {
+export const fetchImagesWithRateLimit = async (members, cw, ch, maxConcurrent = MAX_CONCURRENT_FETCHES) => {
     const results = new Map();
     const queue = [...members];
 
     const processNext = async () => {
-        if (queue.length === 0) return;
-
+        if (!queue.length) return;
         const member = queue.shift();
-        const memberId = member.id || member.memberRollNumber || `member-${members.indexOf(member)}`;
-
-        const buffer = await fetchImageBuffer(member.photo, cellWidth, cellHeight);
-        results.set(memberId, buffer);
-
-        if (queue.length > 0) {
-            await processNext();
-        }
+        const id = member.id || member.memberRollNumber || `member-${members.indexOf(member)}`;
+        const zoomLevel = typeof member.zoomLevel === 'number' ? member.zoomLevel : 0.4;
+        results.set(id, await fetchImageBuffer(member.photo, cw, ch, zoomLevel));
+        if (queue.length) await processNext();
     };
 
     const workers = [];
-    for (let i = 0; i < Math.min(maxConcurrent, members.length); i++) {
-        workers.push(processNext());
-    }
-
+    for (let i = 0; i < Math.min(maxConcurrent, members.length); i++) workers.push(processNext());
     await Promise.all(workers);
     return results;
 };
 
+// ─── Per-slot hex clip mask (slot-local coordinates) ─────────────────────────
+
 /**
- * Create hexagonal clip mask as SVG
+ * Create a PNG mask (maskW × maskH) with the hex polygon filled white.
+ * The polygon vertices are re-mapped from viewBox space to the slot-local bbox.
+ * Returns a Buffer (PNG, RGBA) or null if SVG-based masking is unsupported.
  */
-const createHexClipSvg = (slot, width, height, viewBox) => {
-    // Scale polygon points to the output dimensions
-    const scaleX = width / viewBox.width;
-    const scaleY = height / viewBox.height;
+async function createSlotMask(slot, slotX, slotY, slotW, slotH, scaleX, scaleY) {
+    try {
+        // Re-map global viewBox vertices → slot-local pixel coordinates
+        const localPoints = slot.globalVertices.map(v => ({
+            x: v.x * scaleX - slotX,
+            y: v.y * scaleY - slotY,
+        }));
 
-    // Parse and scale the points
-    const coords = slot.points.split(/[\s,]+/).map(Number);
-    const scaledPoints = [];
-    for (let i = 0; i < coords.length; i += 2) {
-        scaledPoints.push(`${coords[i] * scaleX},${coords[i + 1] * scaleY}`);
+        const pointsStr = localPoints.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ');
+
+        const maskSvg = `<svg width="${slotW}" height="${slotH}" xmlns="http://www.w3.org/2000/svg">
+          <polygon points="${pointsStr}" fill="white"/>
+        </svg>`;
+
+        // Render the tiny SVG as RGBA PNG via Sharp
+        return await sharp(Buffer.from(maskSvg)).ensureAlpha().png().toBuffer();
+    } catch (err) {
+        console.warn(`[HexRender] Mask SVG failed: ${err.message} – using rectangular fallback`);
+        return null;   // caller will skip clipping and use rectangle
     }
+}
 
-    const svg = `
-    <svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
-      <polygon points="${scaledPoints.join(' ')}" fill="white"/>
-    </svg>
-  `;
-    return Buffer.from(svg);
-};
+// ─── Main render function ─────────────────────────────────────────────────────
 
 /**
- * Render a single hexagonal variant
+ * Render a single hexagonal variant.
+ * Returns a JPEG Buffer.
  */
 export const renderHexVariant = async (order, variant, imageBuffersMap, canvasConfig) => {
     const memberCount = order.members.length;
     const { width: canvasW, height: canvasH } = canvasConfig || OUTPUT_CONFIG;
+    const svgFilePath = path.join(HEXAGON_SVG_DIR, `${memberCount}.svg`);
 
-    // Parse hexagon SVG template
     const hexData = await parseHexagonSvg(memberCount);
-    if (!hexData) {
-        throw new Error(`No hexagon template found for ${memberCount} members`);
-    }
+    if (!hexData) throw new Error(`No hexagon template for ${memberCount} members`);
 
     const { slots, viewBox } = hexData;
-
-    // Scale factors
     const scaleX = canvasW / viewBox.width;
     const scaleY = canvasH / viewBox.height;
 
-    // Get photo for slot
-    const getPhotoForSlot = (slotIndex) => {
-        const slot = slots[slotIndex];
+    // ── Step 1: Render the SVG template to PNG as the base canvas ────────────
+    // sharp(filePath) uses librsvg and is reliable even when SVG *buffers* as
+    // composite inputs are not.
+    let baseBuffer;
+    try {
+        baseBuffer = await sharp(svgFilePath)
+            .resize(canvasW, canvasH, { fit: 'fill' })
+            .flatten({ background: { r: 255, g: 255, b: 255 } })
+            .png()
+            .toBuffer();
+        console.log(`[HexRender] SVG template rendered to ${canvasW}×${canvasH}`);
+    } catch (svgErr) {
+        console.warn(`[HexRender] SVG file render failed (${svgErr.message}), using white canvas`);
+        baseBuffer = await sharp({
+            create: { width: canvasW, height: canvasH, channels: 3, background: { r: 255, g: 255, b: 255 } }
+        }).png().toBuffer();
+    }
+
+    // ── Step 2: Composite member photos onto the base ─────────────────────────
+    const getPhotoForSlot = (idx) => {
+        const slot = slots[idx];
         if (slot.isCenter) {
-            // Center slot - use the variant's center member
-            const memberId = variant.centerMember.id || variant.centerMember.memberRollNumber;
-            return imageBuffersMap.get(memberId);
+            const id = variant.centerMember.id || variant.centerMember.memberRollNumber;
+            return imageBuffersMap.get(id) || null;
         }
-        // Border slots: index 1..n map to variant.members
-        const memberIndex = slotIndex - 1;
-        if (memberIndex >= 0 && memberIndex < variant.members.length) {
-            const member = variant.members[memberIndex];
+        const memberIdx = idx - 1; // slot 0 = center, 1…n = border
+        if (memberIdx >= 0 && memberIdx < variant.members.length) {
+            const member = variant.members[memberIdx];
             if (member) {
-                const memberId = member.id || member.memberRollNumber || `member-${memberIndex}`;
-                return imageBuffersMap.get(memberId);
+                const id = member.id || member.memberRollNumber || `member-${memberIdx}`;
+                return imageBuffersMap.get(id) || null;
             }
         }
         return null;
     };
 
-    // Create base canvas with cyan background (matches hex template)
-    let baseCanvas = sharp({
-        create: {
-            width: canvasW,
-            height: canvasH,
-            channels: 3,
-            background: { r: 255, g: 255, b: 255 }
-        }
-    });
-
     const compositeInputs = [];
 
-    // Process each slot
     for (let i = 0; i < slots.length; i++) {
         const slot = slots[i];
-        const imageBuffer = getPhotoForSlot(i);
+        const imgBuf = getPhotoForSlot(i);
 
-        // Calculate scaled position and size
-        const x = Math.round(slot.bbox.x * scaleX);
-        const y = Math.round(slot.bbox.y * scaleY);
-        const w = Math.round(slot.bbox.width * scaleX);
-        const h = Math.round(slot.bbox.height * scaleY);
+        // Scaled bounding box in canvas pixels
+        const x = Math.max(0, Math.round(slot.bbox.x * scaleX));
+        const y = Math.max(0, Math.round(slot.bbox.y * scaleY));
+        const w = Math.max(1, Math.round(slot.bbox.width * scaleX));
+        const h = Math.max(1, Math.round(slot.bbox.height * scaleY));
+        const clampW = Math.min(w, canvasW - x);
+        const clampH = Math.min(h, canvasH - y);
 
-        // Create the hex cell background (cyan)
-        const hexBgSvg = `
-      <svg width="${canvasW}" height="${canvasH}" xmlns="http://www.w3.org/2000/svg">
-        <polygon points="${slot.points.split(/[\s,]+/).map((v, i) =>
-            i % 2 === 0 ? Number(v) * scaleX : Number(v) * scaleY
-        ).join(',')}" fill="#00c1f3" stroke="#231f20" stroke-width="2"/>
-      </svg>
-    `;
-        compositeInputs.push({
-            input: Buffer.from(hexBgSvg),
-            left: 0,
-            top: 0
-        });
+        if (clampW <= 0 || clampH <= 0) continue;
 
-        // Process member image if available
-        if (imageBuffer) {
-            try {
-                // Resize image to cover the cell
-                const imgSize = Math.max(w, h);
-                const resizedImage = await sharp(imageBuffer)
-                    .resize(imgSize, imgSize, { fit: 'cover', position: 'centre' })
+        const photoBuffer = imgBuf
+            ? imgBuf
+            : await createPlaceholder(clampW, clampH);
+
+        try {
+            // Resize photo to the slot bbox (cover)
+            const resized = await sharp(photoBuffer)
+                .resize(clampW, clampH, { fit: 'cover', position: 'centre' })
+                .ensureAlpha()
+                .png()
+                .toBuffer();
+
+            // Try to clip to the hex polygon shape
+            const mask = await createSlotMask(slot, x, y, clampW, clampH, scaleX, scaleY);
+
+            let finalPhoto;
+            if (mask) {
+                // dest-in: keep only pixels where mask is opaque (the hex polygon)
+                finalPhoto = await sharp(resized)
+                    .composite([{ input: mask, blend: 'dest-in' }])
                     .png()
                     .toBuffer();
-
-                // Create hex clip mask
-                const clipMask = createHexClipSvg(slot, canvasW, canvasH, viewBox);
-
-                // Create a positioned version of the image
-                const imgX = x + Math.round((w - imgSize) / 2);
-                const imgY = y + Math.round((h - imgSize) / 2);
-
-                // Create image layer with positioning
-                const positionedImage = await sharp({
-                    create: {
-                        width: canvasW,
-                        height: canvasH,
-                        channels: 4,
-                        background: { r: 0, g: 0, b: 0, alpha: 0 }
-                    }
-                })
-                    .composite([{
-                        input: resizedImage,
-                        left: Math.max(0, imgX),
-                        top: Math.max(0, imgY)
-                    }])
-                    .png()
-                    .toBuffer();
-
-                // Apply hex clip mask
-                const clippedImage = await sharp(positionedImage)
-                    .composite([{
-                        input: clipMask,
-                        blend: 'dest-in'
-                    }])
-                    .png()
-                    .toBuffer();
-
-                compositeInputs.push({
-                    input: clippedImage,
-                    left: 0,
-                    top: 0
-                });
-            } catch (err) {
-                console.warn(`[HexRender] Failed to process image for slot ${i}:`, err.message);
+            } else {
+                finalPhoto = resized; // rectangular fallback
             }
+
+            compositeInputs.push({ input: finalPhoto, left: x, top: y });
+        } catch (slotErr) {
+            console.warn(`[HexRender] Slot ${i} error: ${slotErr.message}`);
         }
     }
 
-    // Composite all layers
-    const outputBuffer = await baseCanvas
+    // ── Step 3: Flatten composited result to JPEG ─────────────────────────────
+    const outputBuffer = await sharp(baseBuffer)
         .composite(compositeInputs)
-        .jpeg({
-            quality: OUTPUT_CONFIG.quality,
-            mozjpeg: true
-        })
+        .flatten({ background: { r: 255, g: 255, b: 255 } })
+        .jpeg({ quality: OUTPUT_CONFIG.quality, mozjpeg: true })
         .toBuffer();
 
     return outputBuffer;
 };
 
-/**
- * Check if an order should use hexagonal rendering
- */
-export const isHexagonalOrder = (order) => {
-    return order.gridTemplate === 'hexagonal' || order.gridTemplate === 'hexagon';
-};
+// ─── Helpers exported for sharpRenderService ─────────────────────────────────
 
-/**
- * Get hexagon render config
- */
-export const getHexCanvasConfig = (memberCount) => {
-    return OUTPUT_CONFIG;
-};
+export const isHexagonalOrder = (order) =>
+    order.gridTemplate === 'hexagonal' || order.gridTemplate === 'hexagon';
 
-/**
- * Get sample cell dimensions for image pre-fetching
- */
+export const getHexCanvasConfig = (_memberCount) => OUTPUT_CONFIG;
+
 export const getHexCellDimensions = async (memberCount) => {
     const hexData = await parseHexagonSvg(memberCount);
-    if (!hexData || hexData.slots.length === 0) {
-        return { width: 200, height: 200 }; // Default
-    }
-
-    // Use first non-center slot as reference
-    const sampleSlot = hexData.slots.find(s => !s.isCenter) || hexData.slots[0];
+    if (!hexData || hexData.slots.length === 0) return { width: 200, height: 200 };
+    const sample = hexData.slots.find(s => !s.isCenter) || hexData.slots[0];
     const scaleX = OUTPUT_CONFIG.width / hexData.viewBox.width;
     const scaleY = OUTPUT_CONFIG.height / hexData.viewBox.height;
-
     return {
-        width: Math.round(sampleSlot.bbox.width * scaleX),
-        height: Math.round(sampleSlot.bbox.height * scaleY)
+        width: Math.round(sample.bbox.width * scaleX),
+        height: Math.round(sample.bbox.height * scaleY)
     };
 };
-
-export { parseHexagonSvg, fetchImagesWithRateLimit };

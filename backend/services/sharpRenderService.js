@@ -11,9 +11,10 @@ import sharp from 'sharp';
 import OrderRenderStatus from '../models/OrderRenderStatus.js';
 import Order from '../models/orderModel.js';
 import VariationTemplate from '../models/VariationTemplate.js';
+import Group from '../models/groupModel.js';
 import { generateGridVariants } from '../utils/gridVariantGenerator.js';
 import { getLayoutForMemberCount, calculateCellPositions } from '../utils/templateLayouts.js';
-import { isHexagonalOrder, renderHexVariant, getHexCanvasConfig, getHexCellDimensions, fetchImagesWithRateLimit as fetchHexImages } from './hexRenderService.js';
+import { renderHexVariant, getHexCanvasConfig } from './hexRenderService.js';
 import fetch from 'node-fetch';
 
 // Configuration
@@ -45,46 +46,39 @@ const getCanvasConfig = (memberCount) => {
  * Apply Cloudinary face-crop transformation to URL
  * Uses Cloudinary's auto-gravity face detection for optimal cropping
  */
-const applyFaceCropTransformation = (url, targetWidth, targetHeight) => {
+const applyFaceCropTransformation = (url, targetWidth, targetHeight, zoomLevel = 0.) => {
   if (!url || url.startsWith('data:')) {
-    return url; // Can't transform data URLs
+    return url;
   }
 
-  // Check if it's a Cloudinary URL
   const cloudinaryMatch = url.match(/^(https?:\/\/res\.cloudinary\.com\/[^\/]+\/)(?:image\/upload\/)?(.*)$/);
 
   if (cloudinaryMatch) {
     const [, baseUrl, imagePath] = cloudinaryMatch;
-    // Apply face-aware crop transformation
-    // c_thumb: thumbnail crop mode
-    // g_face: auto-detect face and center on it
-    // w_X,h_Y: target dimensions
-    // f_auto: auto format
-    // q_auto: auto quality
-    const transformation = `c_thumb,g_face,z_0.6,w_${targetWidth},h_${targetHeight},f_auto,q_auto`;
+    const zoom = typeof zoomLevel === 'number' ? zoomLevel : 0.4;
+    // Match frontend GridPreview: g_auto:face for subject-aware face detection, z for member zoom
+    const transformation = `c_thumb,g_auto:face,z_${zoom},ar_1:1,w_${targetWidth},h_${targetHeight},f_auto,q_auto`;
     return `${baseUrl}image/upload/${transformation}/${imagePath.replace(/^v\d+\//, '')}`;
   }
 
-  return url; // Non-Cloudinary URLs returned as-is
+  return url;
 };
 
 /**
  * Fetch image from URL or data URL, return as Sharp buffer
  * Applies face-crop transformation for Cloudinary URLs
  */
-const fetchImageBuffer = async (url, targetWidth = 400, targetHeight = 500, timeout = IMAGE_FETCH_TIMEOUT_MS) => {
+const fetchImageBuffer = async (url, targetWidth = 400, targetHeight = 500, zoomLevel = 0.4, timeout = IMAGE_FETCH_TIMEOUT_MS) => {
   if (!url) return null;
 
   try {
-    // Handle data URLs
     if (url.startsWith('data:')) {
       const matches = url.match(/^data:image\/\w+;base64,(.+)$/);
       if (!matches) return null;
       return Buffer.from(matches[1], 'base64');
     }
 
-    // Apply face-crop transformation for Cloudinary URLs
-    const transformedUrl = applyFaceCropTransformation(url, targetWidth, targetHeight);
+    const transformedUrl = applyFaceCropTransformation(url, targetWidth, targetHeight, zoomLevel);
 
     // Handle HTTP URLs
     const controller = new AbortController();
@@ -165,9 +159,9 @@ const fetchImagesWithRateLimit = async (members, cellWidth, cellHeight, maxConcu
 
     const member = queue.shift();
     const memberId = member.id || member.memberRollNumber || `member-${members.indexOf(member)}`;
+    const zoomLevel = typeof member.zoomLevel === 'number' ? member.zoomLevel : 0.4;
 
-    // Fetch with face-crop transformation
-    const buffer = await fetchImageBuffer(member.photo, cellWidth, cellHeight);
+    const buffer = await fetchImageBuffer(member.photo, cellWidth, cellHeight, zoomLevel);
     results.set(memberId, buffer);
 
     // Process next in queue
@@ -361,6 +355,48 @@ const processRenderJob = async (orderId, order, statusId) => {
 
   try {
     await OrderRenderStatus.findByIdAndUpdate(statusId, { status: 'processing' });
+
+    // Ensure zoomLevel is populated on order members.
+    // For older orders that predate zoomLevel on Order.members,
+    // fall back to the corresponding Group.members[].zoomLevel when available.
+    if (order.groupId && Array.isArray(order.members) && order.members.length > 0) {
+      try {
+        const group = await Group.findById(order.groupId).lean();
+        if (group && Array.isArray(group.members) && group.members.length > 0) {
+          const rollToZoom = new Map();
+          const idToZoom = new Map();
+          for (const gm of group.members) {
+            const z = typeof gm.zoomLevel === 'number' ? gm.zoomLevel : undefined;
+            if (z == null) continue;
+            if (gm.memberRollNumber) {
+              rollToZoom.set(String(gm.memberRollNumber), z);
+            }
+            const keyId = gm.id || gm._id || gm.memberRollNumber;
+            if (keyId) {
+              idToZoom.set(String(keyId), z);
+            }
+          }
+
+          if (rollToZoom.size > 0 || idToZoom.size > 0) {
+            order.members = order.members.map((m) => {
+              if (typeof m.zoomLevel === 'number') {
+                return m;
+              }
+              const rollKey = m.memberRollNumber ? String(m.memberRollNumber) : undefined;
+              const idKey = m.id ? String(m.id) : undefined;
+              const fromRoll = rollKey ? rollToZoom.get(rollKey) : undefined;
+              const fromId = idKey ? idToZoom.get(idKey) : undefined;
+              const zoomLevel = typeof fromRoll === 'number'
+                ? fromRoll
+                : (typeof fromId === 'number' ? fromId : 0.4);
+              return { ...m, zoomLevel };
+            });
+          }
+        }
+      } catch (zoomErr) {
+        console.warn('[SharpRender] Failed to backfill zoomLevel from group:', zoomErr.message);
+      }
+    }
 
     // Generate variants for BOTH square and hexagonal grids
     let squareVariants = [];

@@ -832,6 +832,7 @@ export const verifyBulkPayment = async (req, res) => {
           joinedAt: m.joinedAt || new Date(),
           size: m.size,
           phone: m.phone || undefined,
+          zoomLevel: typeof m.zoomLevel === 'number' ? m.zoomLevel : 0.4,
         }));
 
         const order = await Order.create({

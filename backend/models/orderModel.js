@@ -9,7 +9,8 @@ const AdminMemberSchema = new mongoose.Schema(
     vote: { type: String, enum: ['square', 'hexagonal', 'circle', 'any'], required: false },
     joinedAt: { type: Date, required: true },
     size: { type: String, enum: ['s', 'm', 'l', 'xl', 'xxl'], required: false },
-    phone: { type: String, required: false }
+    phone: { type: String, required: false },
+    zoomLevel: { type: Number, required: false, default: 0.4, min: 0.1, max: 2.0 }
   },
   { _id: false }
 );

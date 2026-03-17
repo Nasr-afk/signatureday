@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { GridPreview } from '@/components/GridPreview';
 import { GridProvider } from '@/components/square/context/GridContext';
 import { HexagonSvgGrid } from '@/components/HexagonSvgGrid';
@@ -10,16 +10,33 @@ interface OrderGridPreviewProps {
   gridType?: 'square' | 'hexagonal';
 }
 
+// Target pixel size for Cloudinary face-crop transforms (matches GridPreview "medium" size)
+const TARGET_PX = 224;
+
+const isCloudinaryUrl = (url: string): boolean =>
+  typeof url === 'string' && url.includes('/image/upload');
+
+const applyFaceCrop = (url: string, zoomLevel: number = 0.4): string => {
+  if (!url || !isCloudinaryUrl(url)) return url;
+  const zoom = typeof zoomLevel === 'number' && zoomLevel > 0 ? zoomLevel : 0.4;
+  const transform = `c_thumb,g_auto:face,z_${zoom},ar_1:1,w_${TARGET_PX},h_${TARGET_PX},q_auto,f_auto,dpr_auto`;
+  return url.replace('/image/upload/', `/image/upload/${transform}/`);
+};
+
 export const OrderGridPreview: React.FC<OrderGridPreviewProps> = ({ order, gridType = 'square' }) => {
-  // Convert admin members to collage members format
-  const convertedMembers: Member[] = order.members.map(member => ({
-    id: member.id,
-    name: member.name,
-    photo: member.photo,
-    vote: (member.vote || 'square') as Member['vote'],
-    joinedAt: new Date(member.joinedAt),
-    memberRollNumber: member.memberRollNumber
-  }));
+  // Convert admin members to collage members format, applying per-member Cloudinary
+  // face-crop zoom so the preview matches the generated center variants.
+  const convertedMembers: Member[] = useMemo(() =>
+    order.members.map(member => ({
+      id: member.id,
+      name: member.name,
+      photo: applyFaceCrop(member.photo, member.zoomLevel),
+      vote: (member.vote || 'square') as Member['vote'],
+      joinedAt: new Date(member.joinedAt),
+      memberRollNumber: member.memberRollNumber
+    })),
+    [order.members]
+  );
 
   // Determine the effective grid type based on prop or order template
   const effectiveGridType = gridType || (order.gridTemplate === 'hexagonal' ? 'hexagonal' : 'square');

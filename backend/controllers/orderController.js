@@ -56,6 +56,7 @@ export const createOrder = async (req, res) => {
         joinedAt: m.joinedAt ? new Date(m.joinedAt) : new Date(),
         size: m.size,
         phone: m.phone || undefined,
+        zoomLevel: typeof m.zoomLevel === 'number' ? m.zoomLevel : 0.5,
       })),
       shipping: payload.shipping,
       settings: payload.settings,
@@ -561,6 +562,7 @@ export const createOrderDirect = async (req, res) => {
         joinedAt: m.joinedAt ? new Date(m.joinedAt) : new Date(),
         size: m.size,
         phone: m.phone || undefined,
+        zoomLevel: typeof m.zoomLevel === 'number' ? m.zoomLevel : 0.5,
       })),
       shipping,
       settings: payload.settings || {

@@ -227,7 +227,7 @@ export const OrdersTable: React.FC = () => {
                             variant="ghost"
                             size="sm"
                             onClick={() => handleReRender(order.id)}
-                            disabled={reRenderingOrders.has(order.id) || order.centerVariantsStatus === 'processing' || order.centerVariantsStatus === 'queued'}
+                            disabled={reRenderingOrders.has(order.id)}
                             className="text-blue-600 hover:text-blue-700 hover:bg-blue-50"
                           >
                             <RefreshCw className={`h-4 w-4 ${reRenderingOrders.has(order.id) ? 'animate-spin' : ''}`} />
@@ -235,8 +235,8 @@ export const OrdersTable: React.FC = () => {
                         </TooltipTrigger>
                         <TooltipContent>
                           {order.centerVariantsStatus === 'processing' || order.centerVariantsStatus === 'queued' 
-                            ? 'Render in progress' 
-                            : 'Re-render Variants'}
+                            ? 'Force re-render (current job may still be running)' 
+                            : 'Re-render variants'}
                         </TooltipContent>
                       </Tooltip>
                     </TooltipProvider>

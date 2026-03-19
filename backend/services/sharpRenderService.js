@@ -14,7 +14,7 @@ import VariationTemplate from '../models/VariationTemplate.js';
 import Group from '../models/groupModel.js';
 import { generateGridVariants } from '../utils/gridVariantGenerator.js';
 import { getLayoutForMemberCount, calculateCellPositions } from '../utils/templateLayouts.js';
-import { renderHexVariant, getHexCanvasConfig } from './hexRenderService.js';
+import { renderHexVariant, getHexCanvasConfig, getHexCellDimensions } from './hexRenderService.js';
 import fetch from 'node-fetch';
 
 // Configuration
@@ -446,7 +446,7 @@ const processRenderJob = async (orderId, order, statusId) => {
     // Delete existing variation templates for this order (for re-renders)
     await VariationTemplate.deleteMany({ orderId });
 
-    // Pre-fetch all member images (use dimensions suitable for both grid types)
+    // ── Pre-fetch square member images ────────────────────────────────────────
     const squareCanvasConfig = getCanvasConfig(order.members.length);
     const layout = getLayoutForMemberCount(order.members.length);
     const cellPositions = calculateCellPositions(layout, squareCanvasConfig.width, squareCanvasConfig.height, 2);
@@ -454,9 +454,29 @@ const processRenderJob = async (orderId, order, statusId) => {
     const cellWidth = Math.round(sampleCell.width);
     const cellHeight = Math.round(sampleCell.height);
 
-    console.log(`[SharpRender] Fetching ${order.members.length} member images with face-crop (${cellWidth}x${cellHeight})...`);
+    console.log(`[SharpRender] Fetching ${order.members.length} square member images (${cellWidth}×${cellHeight})...`);
     const imageBuffersMap = await fetchImagesWithRateLimit(order.members, cellWidth, cellHeight);
-    console.log(`[SharpRender] Fetched ${imageBuffersMap.size} images`);
+    console.log(`[SharpRender] Fetched ${imageBuffersMap.size} square images`);
+
+    // ── Pre-fetch hex member images at actual hex slot proportions ─────────────
+    // The hex slots have a different aspect ratio than square cells, so fetching
+    // at square-cell dimensions then cover-cropping over-tightens the face.
+    // Instead, fetch at a square size = max(hexBorderSlotW, hexBorderSlotH) so
+    // the ar_1:1 Cloudinary image fills the slot with minimal additional Sharp
+    // cropping — matching what the admin preview (OrderGridPreview) shows.
+    let hexImageBuffersMap = imageBuffersMap;
+    if (hexVariants.length > 0) {
+      try {
+        const hexBorderDims = await getHexCellDimensions(order.members.length);
+        // Use the larger dimension so the square face-crop covers the slot correctly
+        const hexFetchPx = Math.max(hexBorderDims.width, hexBorderDims.height, 200);
+        console.log(`[SharpRender] Fetching ${order.members.length} hex member images at ${hexFetchPx}×${hexFetchPx} (hex border slot: ${hexBorderDims.width}×${hexBorderDims.height})...`);
+        hexImageBuffersMap = await fetchImagesWithRateLimit(order.members, hexFetchPx, hexFetchPx);
+        console.log(`[SharpRender] Fetched ${hexImageBuffersMap.size} hex images`);
+      } catch (hexFetchErr) {
+        console.warn('[SharpRender] Could not fetch hex-specific images, falling back to square map:', hexFetchErr.message);
+      }
+    }
 
     const results = [];
     const failedVariants = [];
@@ -476,7 +496,7 @@ const processRenderJob = async (orderId, order, statusId) => {
         let imageBuffer;
         if (gridType === 'hexagonal') {
           const hexCanvasConfig = getHexCanvasConfig(order.members.length);
-          imageBuffer = await renderHexVariant(order, variant, imageBuffersMap, hexCanvasConfig);
+          imageBuffer = await renderHexVariant(order, variant, hexImageBuffersMap, hexCanvasConfig);
         } else {
           imageBuffer = await renderVariantWithSharp(order, variant, imageBuffersMap, squareCanvasConfig);
         }

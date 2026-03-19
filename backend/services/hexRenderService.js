@@ -24,9 +24,11 @@ const HEXAGON_SVG_DIR = path.resolve(__dirname, '../../src/components/hexagon');
 const MAX_CONCURRENT_FETCHES = 5;
 const IMAGE_FETCH_TIMEOUT_MS = 30000;
 
+// Keep hex output dimensions aligned with square renderer so UI previews
+// and downstream download transforms are consistent.
 const OUTPUT_CONFIG = {
-    width: 1200,
-    height: 1900,
+    small: { width: 1200, height: 2025 },
+    large: { width: 1275, height: 2025 },
     quality: 85,
     format: 'jpeg'
 };
@@ -322,12 +324,12 @@ export const fetchImagesWithRateLimit = async (members, cw, ch, maxConcurrent = 
  * The polygon vertices are re-mapped from viewBox space to the slot-local bbox.
  * Returns a Buffer (PNG, RGBA) or null if SVG-based masking is unsupported.
  */
-async function createSlotMask(slot, slotX, slotY, slotW, slotH, scaleX, scaleY) {
+async function createSlotMask(slot, slotX, slotY, slotW, slotH, scaleX, scaleY, offsetX = 0, offsetY = 0) {
     try {
         // Re-map global viewBox vertices → slot-local pixel coordinates
         const localPoints = slot.globalVertices.map(v => ({
-            x: v.x * scaleX - slotX,
-            y: v.y * scaleY - slotY,
+            x: v.x * scaleX + offsetX - slotX,
+            y: v.y * scaleY + offsetY - slotY,
         }));
 
         const pointsStr = localPoints.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ');
@@ -352,27 +354,45 @@ async function createSlotMask(slot, slotX, slotY, slotW, slotH, scaleX, scaleY) 
  */
 export const renderHexVariant = async (order, variant, imageBuffersMap, canvasConfig) => {
     const memberCount = order.members.length;
-    const { width: canvasW, height: canvasH } = canvasConfig || OUTPUT_CONFIG;
+    const effectiveConfig = canvasConfig || (memberCount >= 24 ? OUTPUT_CONFIG.large : OUTPUT_CONFIG.small);
+    const { width: canvasW, height: canvasH } = effectiveConfig;
     const svgFilePath = path.join(HEXAGON_SVG_DIR, `${memberCount}.svg`);
 
     const hexData = await parseHexagonSvg(memberCount);
     if (!hexData) throw new Error(`No hexagon template for ${memberCount} members`);
 
     const { slots, viewBox } = hexData;
-    const scaleX = canvasW / viewBox.width;
-    const scaleY = canvasH / viewBox.height;
 
-    // ── Step 1: Render the SVG template to PNG as the base canvas ────────────
-    // sharp(filePath) uses librsvg and is reliable even when SVG *buffers* as
-    // composite inputs are not.
+    // Use UNIFORM scaling (matching the frontend HexagonVariantRenderer) so
+    // hex proportions stay correct regardless of canvas aspect ratio.
+    const margin = 20;
+    const availW = canvasW - margin * 2;
+    const availH = canvasH - margin * 2;
+    const uniformScale = Math.min(availW / viewBox.width, availH / viewBox.height);
+    const offsetX = Math.round((canvasW - viewBox.width * uniformScale) / 2);
+    const offsetY = Math.round((canvasH - viewBox.height * uniformScale) / 2);
+
+    console.log(`[HexRender] viewBox ${viewBox.width}×${viewBox.height} → canvas ${canvasW}×${canvasH}, scale=${uniformScale.toFixed(3)}, offset=(${offsetX},${offsetY})`);
+
+    // ── Step 1: Render the SVG template as a proportional inset, then place it on a white canvas
     let baseBuffer;
     try {
-        baseBuffer = await sharp(svgFilePath)
-            .resize(canvasW, canvasH, { fit: 'fill' })
-            .flatten({ background: { r: 255, g: 255, b: 255 } })
+        const svgW = Math.round(viewBox.width * uniformScale);
+        const svgH = Math.round(viewBox.height * uniformScale);
+        const svgPng = await sharp(svgFilePath)
+            .resize(svgW, svgH, { fit: 'fill' })
+            .ensureAlpha()
             .png()
             .toBuffer();
-        console.log(`[HexRender] SVG template rendered to ${canvasW}×${canvasH}`);
+
+        baseBuffer = await sharp({
+            create: { width: canvasW, height: canvasH, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 1 } }
+        })
+            .png()
+            .composite([{ input: svgPng, left: offsetX, top: offsetY }])
+            .png()
+            .toBuffer();
+        console.log(`[HexRender] SVG template rendered ${svgW}×${svgH} centered on ${canvasW}×${canvasH}`);
     } catch (svgErr) {
         console.warn(`[HexRender] SVG file render failed (${svgErr.message}), using white canvas`);
         baseBuffer = await sharp({
@@ -387,7 +407,7 @@ export const renderHexVariant = async (order, variant, imageBuffersMap, canvasCo
             const id = variant.centerMember.id || variant.centerMember.memberRollNumber;
             return imageBuffersMap.get(id) || null;
         }
-        const memberIdx = idx - 1; // slot 0 = center, 1…n = border
+        const memberIdx = idx - 1;
         if (memberIdx >= 0 && memberIdx < variant.members.length) {
             const member = variant.members[memberIdx];
             if (member) {
@@ -404,11 +424,11 @@ export const renderHexVariant = async (order, variant, imageBuffersMap, canvasCo
         const slot = slots[i];
         const imgBuf = getPhotoForSlot(i);
 
-        // Scaled bounding box in canvas pixels
-        const x = Math.max(0, Math.round(slot.bbox.x * scaleX));
-        const y = Math.max(0, Math.round(slot.bbox.y * scaleY));
-        const w = Math.max(1, Math.round(slot.bbox.width * scaleX));
-        const h = Math.max(1, Math.round(slot.bbox.height * scaleY));
+        // Uniform-scaled bounding box with centering offset
+        const x = Math.max(0, Math.round(slot.bbox.x * uniformScale + offsetX));
+        const y = Math.max(0, Math.round(slot.bbox.y * uniformScale + offsetY));
+        const w = Math.max(1, Math.round(slot.bbox.width * uniformScale));
+        const h = Math.max(1, Math.round(slot.bbox.height * uniformScale));
         const clampW = Math.min(w, canvasW - x);
         const clampH = Math.min(h, canvasH - y);
 
@@ -419,25 +439,22 @@ export const renderHexVariant = async (order, variant, imageBuffersMap, canvasCo
             : await createPlaceholder(clampW, clampH);
 
         try {
-            // Resize photo to the slot bbox (cover)
             const resized = await sharp(photoBuffer)
                 .resize(clampW, clampH, { fit: 'cover', position: 'centre' })
                 .ensureAlpha()
                 .png()
                 .toBuffer();
 
-            // Try to clip to the hex polygon shape
-            const mask = await createSlotMask(slot, x, y, clampW, clampH, scaleX, scaleY);
+            const mask = await createSlotMask(slot, x, y, clampW, clampH, uniformScale, uniformScale, offsetX, offsetY);
 
             let finalPhoto;
             if (mask) {
-                // dest-in: keep only pixels where mask is opaque (the hex polygon)
                 finalPhoto = await sharp(resized)
                     .composite([{ input: mask, blend: 'dest-in' }])
                     .png()
                     .toBuffer();
             } else {
-                finalPhoto = resized; // rectangular fallback
+                finalPhoto = resized;
             }
 
             compositeInputs.push({ input: finalPhoto, left: x, top: y });
@@ -461,16 +478,20 @@ export const renderHexVariant = async (order, variant, imageBuffersMap, canvasCo
 export const isHexagonalOrder = (order) =>
     order.gridTemplate === 'hexagonal' || order.gridTemplate === 'hexagon';
 
-export const getHexCanvasConfig = (_memberCount) => OUTPUT_CONFIG;
+export const getHexCanvasConfig = (memberCount) =>
+    memberCount >= 24
+        ? { ...OUTPUT_CONFIG.large, quality: OUTPUT_CONFIG.quality, format: OUTPUT_CONFIG.format }
+        : { ...OUTPUT_CONFIG.small, quality: OUTPUT_CONFIG.quality, format: OUTPUT_CONFIG.format };
 
 export const getHexCellDimensions = async (memberCount) => {
     const hexData = await parseHexagonSvg(memberCount);
     if (!hexData || hexData.slots.length === 0) return { width: 200, height: 200 };
     const sample = hexData.slots.find(s => !s.isCenter) || hexData.slots[0];
-    const scaleX = OUTPUT_CONFIG.width / hexData.viewBox.width;
-    const scaleY = OUTPUT_CONFIG.height / hexData.viewBox.height;
+    const cfg = memberCount >= 24 ? OUTPUT_CONFIG.large : OUTPUT_CONFIG.small;
+    const margin = 20;
+    const uniformScale = Math.min((cfg.width - margin * 2) / hexData.viewBox.width, (cfg.height - margin * 2) / hexData.viewBox.height);
     return {
-        width: Math.round(sample.bbox.width * scaleX),
-        height: Math.round(sample.bbox.height * scaleY)
+        width: Math.round(sample.bbox.width * uniformScale),
+        height: Math.round(sample.bbox.height * uniformScale)
     };
 };

@@ -248,14 +248,14 @@ export const CenterVariantsGallery: React.FC<CenterVariantsGalleryProps> = ({
           return (
             <Card key={variant.id} className={`relative overflow-hidden transition-all ${isSelected ? 'ring-2 ring-primary' : ''}`}>
               <CardContent className="p-2">
-                <div className="aspect-square relative">
+                <div className="aspect-[21/27.5] relative bg-white rounded">
                   {imageData ? (
                     <img
                       src={safeImageData}
                       data-raw-src={imageData}
                       onError={handleImgError}
                       alt={`Variant with ${variant.centerMember.name} in center`}
-                      className="w-full h-full object-cover rounded"
+                      className="w-full h-full object-contain rounded"
                     />
                   ) : (
                     <div className="w-full h-full bg-muted animate-pulse rounded flex items-center justify-center">

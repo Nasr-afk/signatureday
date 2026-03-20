@@ -174,15 +174,45 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
       const isRoll = el.id.startsWith('el-roll-');
       if (isRoll) {
         const lineCount = Math.max(lines.length, 1);
-        const baseTextHeight = fontSize * lineCount * lineHeightVal;
+        const sxBase = 1.25;
+        const sx = sxBase;
+
+        const rollRawForFit = (el.content || '').replace(/[\s\n\r]+/g, '');
+        const isPureNumeric = rollRawForFit.length > 0 && /^[0-9]+$/.test(rollRawForFit);
+
+        let fittedFontSize = fontSize;
+
+        // Fit only for non-numeric / alphanumeric roll values.
+        if (!isPureNumeric) {
+          // Allow substantial shrink for long strings so we don't need to change sx.
+          const minFontSize = Math.max(48, Math.round(fontSize * 0.25));
+          const targetPadding = Math.max(2, Math.round(fontSize * 0.015));
+          const availableW = Math.max(1, el.width - targetPadding * 2);
+
+          // Shrink-to-fit: reduce font size until widest line fits the roll box width.
+          for (let iter = 0; iter < 12 && fittedFontSize > minFontSize; iter++) {
+            ctx.font = `${fontWeight} ${fittedFontSize}px ${fontFamily}`;
+            const maxLineWidth = lines.reduce((max, line) => {
+              const w = ctx.measureText(line).width;
+              return Math.max(max, w);
+            }, 0);
+
+            if (maxLineWidth * sxBase <= availableW) break;
+
+            const ratio = availableW / Math.max(1, maxLineWidth * sxBase);
+            fittedFontSize = Math.max(minFontSize, Math.floor(fittedFontSize * ratio * 0.98));
+          }
+        }
+
+        const baseTextHeight = fittedFontSize * lineCount * lineHeightVal;
         const sy = baseTextHeight > 0 ? (el.height / baseTextHeight) * 0.88 : 1;
-        const sx = 1.25;
         ctx.save();
         ctx.translate(cx, el.y);
         ctx.scale(sx, sy);
         ctx.textBaseline = 'top';
+        ctx.font = `${fontWeight} ${fittedFontSize}px ${fontFamily}`;
         for (let i = 0; i < lines.length; i++) {
-          ctx.fillText(lines[i], 0, i * fontSize * lineHeightVal);
+          ctx.fillText(lines[i], 0, i * fittedFontSize * lineHeightVal);
         }
         ctx.restore();
       } else {
@@ -772,8 +802,26 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                             zIndex: baseZ + 1,
                           };
                           const rollRaw = (member.memberRollNumber || 'Roll No').trim() || 'Roll No';
+                          const rollRawCompact = rollRaw.replace(/\s+/g, '');
                           let rollContent = rollRaw;
-                          if (rollRaw.length > 4) {
+
+                          // Only change line breaking for non-numeric / alphanumeric roll numbers.
+                          // Numeric roll numbers keep the existing mid-slice behavior.
+                          const isPureNumeric = rollRawCompact.length > 0 && /^[0-9]+$/.test(rollRawCompact);
+                          if (!isPureNumeric && rollRaw.length > 4) {
+                            const normalized = rollRaw.replace(/\s+/g, ' ').trim();
+                            const words = normalized.split(' ').filter(Boolean);
+                            if (words.length >= 2) {
+                              // For 3-word strings like "DEPT OF MATHMETICS",
+                              // prefer "DEPT OF" on the first line.
+                              const firstLineCount = words.length === 3 ? 2 : Math.ceil(words.length / 2);
+                              rollContent = `${words.slice(0, firstLineCount).join(' ')}\n${words.slice(firstLineCount).join(' ')}`;
+                            } else {
+                              // No spaces -> fall back to mid slicing.
+                              const mid = Math.ceil(rollRaw.length / 2);
+                              rollContent = `${rollRaw.slice(0, mid)}\n${rollRaw.slice(mid)}`;
+                            }
+                          } else if (isPureNumeric && rollRaw.length > 4) {
                             const mid = Math.ceil(rollRaw.length / 2);
                             rollContent = `${rollRaw.slice(0, mid)}\n${rollRaw.slice(mid)}`;
                           }
@@ -1826,16 +1874,56 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                                 // and widen slightly so digits feel bolder.
                                 let sx = 1;
                                 let sy = 1;
+                                let rollFontSize = (element.style?.fontSize || 16) as number;
                                 if (isRoll) {
-                                  const fontSize = (element.style?.fontSize || 16) as number;
+                                  const fontFamily = element.style?.fontFamily || 'Arial';
+                                  const fontWeight = element.style?.fontWeight || 'normal';
                                   const lines = (element.content || '').split('\n').length || 1;
-                                  const baseTextHeight = fontSize * lines;
+
+                                  // Keep existing behavior for pure numeric (fixed font size + sx=1.25)
+                                  const rollRawForFit = (element.content || '').replace(/[\s\n\r]+/g, '');
+                                  const isPureNumeric = rollRawForFit.length > 0 && /^[0-9]+$/.test(rollRawForFit);
+
+                                  const sxBase = 1.25;
+                                  sx = sxBase;
+
+                                  if (!isPureNumeric && typeof document !== 'undefined') {
+                                    try {
+                                      const contentLines = (element.content || '').split('\n');
+                                      // Allow substantial shrink for long strings so we don't need to change sx.
+                                      const minFontSize = Math.max(48, Math.round(rollFontSize * 0.25));
+                                      const targetPadding = Math.max(2, Math.round(rollFontSize * 0.015));
+                                      const availableW = Math.max(1, element.width - targetPadding * 2);
+                                      const maxAllowedTextWidth = availableW / sxBase; // because we scale by sxBase later
+
+                                      // Shrink-to-fit: reduce font size until widest line fits.
+                                      const mCanvas = document.createElement('canvas');
+                                      const mCtx = mCanvas.getContext('2d');
+                                      if (mCtx && contentLines.length > 0) {
+                                        for (let iter = 0; iter < 12 && rollFontSize > minFontSize; iter++) {
+                                          mCtx.font = `${fontWeight} ${rollFontSize}px ${fontFamily}`;
+                                          const maxLineWidth = contentLines.reduce((max, line) => {
+                                            const w = mCtx.measureText(line).width;
+                                            return Math.max(max, w);
+                                          }, 0);
+
+                                          if (maxLineWidth <= maxAllowedTextWidth) break;
+
+                                          const ratio = maxAllowedTextWidth / Math.max(1, maxLineWidth);
+                                          rollFontSize = Math.max(minFontSize, Math.floor(rollFontSize * ratio * 0.98));
+                                        }
+
+                                      }
+                                    } catch {
+                                      // If measurement fails, fall back to the original look.
+                                    }
+                                  }
+
+                                  const baseTextHeight = rollFontSize * lines;
                                   if (baseTextHeight > 0) {
                                     // Keep scaled text inside element box so download doesn't clip (match editor)
                                     sy = (element.height / baseTextHeight) * 0.88;
                                   }
-                                  // Slight extra horizontal stretch for jersey / ID-card feel
-                                  sx = 1.25;
                                 }
                                 const hasScale = sx !== 1 || sy !== 1;
                                 return (
@@ -1843,7 +1931,7 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                                     className={flexClass}
                                     style={{
                                       fontFamily: element.style?.fontFamily || 'Arial',
-                                      fontSize: element.style?.fontSize || 16,
+                                      fontSize: rollFontSize,
                                       fontWeight: element.style?.fontWeight || 'normal',
                                       fontStyle: element.style?.fontStyle || 'normal',
                                       textDecoration: element.style?.textDecoration || 'none',

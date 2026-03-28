@@ -123,7 +123,7 @@ export const getOrders = async (req, res) => {
     const skip = (pageNum - 1) * limitNum;
 
     const [data, total] = await Promise.all([
-      Order.find(query).sort(sort).skip(skip).limit(limitNum).populate('groupId', 'name layoutMode gridTemplate').lean({ virtuals: true }),
+      Order.find(query).sort(sort).skip(skip).limit(limitNum).populate('groupId', 'name layoutMode gridTemplate pricePerMember').lean({ virtuals: true }),
       Order.countDocuments(query),
     ]);
 
@@ -137,6 +137,7 @@ export const getOrders = async (req, res) => {
       const groupName = g?.name ?? undefined;
       const layoutMode = g?.layoutMode ?? 'square'; // Default to square if group missing
       const gridTemplate = g?.gridTemplate ?? o.gridTemplate ?? 'square';
+      const pricePerMember = g?.pricePerMember ?? 189;
       const groupIdStr = g ? (typeof g === 'object' && g._id ? String(g._id) : String(g)) : undefined;
       const oid = o.clientOrderId || String(o._id);
       const rs = renderMap[oid];
@@ -173,6 +174,7 @@ export const getOrders = async (req, res) => {
         groupName,
         layoutMode,
         gridTemplate,
+        pricePerMember,
         centerVariantsDone: done,
         centerVariantsTotal: total,
         centerVariantsStatus: status,
@@ -202,12 +204,13 @@ export const getOrderById = async (req, res) => {
       query = { clientOrderId: id };
     }
 
-    const order = await Order.findOne(query).populate('groupId', 'name layoutMode gridTemplate').lean({ virtuals: true });
+    const order = await Order.findOne(query).populate('groupId', 'name layoutMode gridTemplate pricePerMember').lean({ virtuals: true });
     if (!order) return res.status(404).json({ message: 'Order not found' });
     const g = order.groupId;
     const groupName = g?.name ?? undefined;
     const layoutMode = g?.layoutMode ?? 'square';
     const gridTemplate = g?.gridTemplate ?? order.gridTemplate ?? 'square';
+    const pricePerMember = g?.pricePerMember ?? 189;
     const groupIdStr = g ? (typeof g === 'object' && g._id ? String(g._id) : String(g)) : undefined;
     return res.json({
       ...order,
@@ -216,6 +219,7 @@ export const getOrderById = async (req, res) => {
       groupName,
       layoutMode,
       gridTemplate,
+      pricePerMember,
     });
   } catch (err) {
     console.error('getOrderById error:', err);
@@ -619,10 +623,9 @@ export const createOrderDirect = async (req, res) => {
         const group = await Group.findById(groupId).select('ambassadorId members').lean();
 
         if (group && group.ambassadorId) {
-          // Calculate order value from already paid amounts
-          const memberCount = group.members.length;
-          const hasAmbassador = !!group.ambassadorId;
-          const perItemTotal = hasAmbassador ? 149 : 189;
+          // Calculate order value from group's price or fallback
+          const memberCount = group.members?.length || 0;
+          const perItemTotal = group.pricePerMember || (group.ambassadorId ? 149 : 189);
           const orderValue = perItemTotal * memberCount;
 
           await upsertReward({ groupId, orderValue });

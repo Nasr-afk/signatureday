@@ -152,8 +152,9 @@ export const getAdminStats = async (req, res) => {
         }
       },
       { $project: {
-        _id: 0,
-        designName: '$__id_does_not_exist__' // placeholder to compute below
+        _id: 1,
+        ordersCount: 1,
+        membersCount: 1
       } }
     ]);
     // Note: we cannot compute designName in pipeline easily due to TypeScript; map here:
@@ -162,7 +163,7 @@ export const getAdminStats = async (req, res) => {
       designName: String(d._id || 'unknown'),
       previewImage: '/images/designs.png',
       ordersCount: d.ordersCount || 0,
-      revenue: (d.membersCount || 0) * 189, // Default to 189 for aggregate stats
+      revenue: (d.membersCount || 0) * 189, // Kept as 189 for aggregate stats (requires complex join for dynamic)
     }));
 
     // ---------------- COLLEGE-WISE STATS ----------------

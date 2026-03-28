@@ -333,14 +333,19 @@ const Editor = () => {
                 shipping: 0,
                 shippingGst: 0,
               },
-              unpaidMembers.map(m => ({
-                description: `Signature Day Member - ${m.name}`,
-                hsn: '6109',
-                quantity: 1,
-                unitPrice: !!group.ambassadorId ? 119 : 149,
-                printPrice: !!group.ambassadorId ? 30 : 40,
-                taxRate: 0,
-              }))
+              unpaidMembers.map(m => {
+                const totalItem = getEffectivePricePerMember(group);
+                const tshirt = Math.round(totalItem * 0.75);
+                const print = totalItem - tshirt;
+                return {
+                  description: `Signature Day Member - ${m.name}`,
+                  hsn: '6109',
+                  quantity: 1,
+                  unitPrice: tshirt,
+                  printPrice: print,
+                  taxRate: 0,
+                };
+              })
             );
 
             const verifyRes = await paymentsApi.verifyBulk({
@@ -541,10 +546,10 @@ const Editor = () => {
     try {
       // Calculate pricing breakdown
       const hasAmbassador = !!(group.ambassadorId && group.ambassadorId !== null && group.ambassadorId !== undefined && String(group.ambassadorId).trim() !== '');
-      const tshirtPrice = hasAmbassador ? 119 : 149;
-      const printPrice = hasAmbassador ? 30 : 40;
+      const perItemTotal = group.pricePerMember || (hasAmbassador ? 149 : 189);
+      const tshirtPrice = Math.round(perItemTotal * 0.75);
+      const printPrice = perItemTotal - tshirtPrice;
       const gstRate = 0;
-      const perItemTotal = hasAmbassador ? 149 : 189;
       const quantity = group.members.length;
 
       const itemsTotal = perItemTotal * quantity;

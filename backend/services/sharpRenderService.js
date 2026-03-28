@@ -398,22 +398,25 @@ const processRenderJob = async (orderId, order, statusId) => {
       }
     }
 
-    // Generate variants for BOTH square and hexagonal grids
+    // Generate variants ONLY for the requested grid template
     let squareVariants = [];
     let hexVariants = [];
+    const requestedTemplate = order.gridTemplate || 'square';
 
-    try {
-      squareVariants = generateGridVariants(order, 'square');
-      console.log(`[SharpRender] Generated ${squareVariants.length} square variants`);
-    } catch (e) {
-      console.warn(`[SharpRender] Could not generate square variants: ${e.message}`);
-    }
-
-    try {
-      hexVariants = generateGridVariants(order, 'hexagonal');
-      console.log(`[SharpRender] Generated ${hexVariants.length} hexagonal variants`);
-    } catch (e) {
-      console.warn(`[SharpRender] Could not generate hexagonal variants: ${e.message}`);
+    if (requestedTemplate === 'square') {
+      try {
+        squareVariants = generateGridVariants(order, 'square');
+        console.log(`[SharpRender] Generated ${squareVariants.length} square variants (requested)`);
+      } catch (e) {
+        console.warn(`[SharpRender] Could not generate square variants: ${e.message}`);
+      }
+    } else if (requestedTemplate === 'hexagonal') {
+      try {
+        hexVariants = generateGridVariants(order, 'hexagonal');
+        console.log(`[SharpRender] Generated ${hexVariants.length} hexagonal variants (requested)`);
+      } catch (e) {
+        console.warn(`[SharpRender] Could not generate hexagonal variants: ${e.message}`);
+      }
     }
 
     const allVariants = [

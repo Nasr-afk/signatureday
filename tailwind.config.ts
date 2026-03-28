@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import defaultTheme from "tailwindcss/defaultTheme";
 
 export default {
 	darkMode: ["class"],
@@ -16,6 +17,9 @@ export default {
 			screens: {
 				'2xl': '1400px'
 			}
+		},
+		fontFamily: {
+			sans: ['Inter', ...defaultTheme.fontFamily.sans],
 		},
 		extend: {
 			colors: {
@@ -61,6 +65,13 @@ export default {
 					'accent-foreground': 'hsl(var(--sidebar-accent-foreground))',
 					border: 'hsl(var(--sidebar-border))',
 					ring: 'hsl(var(--sidebar-ring))'
+				},
+				brand: {
+					purple: "#7C3AED",
+					pink: "#EC4899",
+					orange: "#E85D2F",
+					light: "#F3EEFE",
+					dark: "#5B21B6",
 				}
 			},
 			borderRadius: {

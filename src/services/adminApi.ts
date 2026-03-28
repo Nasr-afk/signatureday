@@ -41,6 +41,8 @@ export const adminApi = {
         conversionRate: data?.stats?.conversionRate ?? 0,
         repeatCustomers: data?.stats?.repeatCustomers ?? 0,
         totalMembers: data?.stats?.totalMembers ?? 0,
+        ambassadorGroupsCount: data?.stats?.ambassadorGroupsCount ?? 0,
+        directGroupsCount: data?.stats?.directGroupsCount ?? 0,
         percentChangeOrders: data?.stats?.percentChangeOrders ?? 0,
         percentChangeRevenue: data?.stats?.percentChangeRevenue ?? 0,
         percentChangeCustomers: data?.stats?.percentChangeCustomers ?? 0,

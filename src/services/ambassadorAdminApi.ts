@@ -12,6 +12,7 @@ export interface AdminAmbassadorItem {
   referralLink: string;
   upiId?: string;
   createdAt: string;
+  totalGroups?: number;
   totals: {
     rewardsPaid: number;
     rewardsPending: number;
@@ -69,6 +70,7 @@ export const ambassadorAdminApi = {
         referralLink: a.referralLink,
         upiId: a.payoutMethod?.upiId ?? a.upiId ?? undefined,   // nested upiId fix
         createdAt: a.createdAt,
+        totalGroups: a.totalGroups ?? a._count?.groups ?? 0,
         totals: {
           rewardsPaid: Number(totals.rewardsPaid) || 0,       // ensure number type
           rewardsPending: Number(totals.rewardsPending) || 0,
@@ -105,12 +107,12 @@ export const ambassadorAdminApi = {
     // NORMALISE REWARD SHAPE
     const items: AmbassadorRewardItem[] = (data.items || []).map((r: any) => ({
       id: r.id || r._id,
-      ambassadorId: typeof r.ambassadorId === 'object' ? r.ambassadorId._id : r.ambassadorId,
-      groupId: typeof r.groupId === 'object' ? r.groupId._id : r.groupId,
+      ambassadorId: typeof r.ambassadorId === 'object' && r.ambassadorId !== null ? r.ambassadorId._id : r.ambassadorId,
+      groupId: typeof r.groupId === 'object' && r.groupId !== null ? r.groupId._id : r.groupId,
       groupName:
         r.groupName ??
         r.groupNameSnapshot ??
-        (typeof r.groupId === 'object' ? r.groupId.name : undefined) ??
+        (typeof r.groupId === 'object' && r.groupId !== null ? r.groupId.name : undefined) ??
         '',
       memberCount: r.memberCount ?? r.memberCountSnapshot ?? 0,
       rewardAmount: r.rewardAmount ?? 0,

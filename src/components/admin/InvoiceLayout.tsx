@@ -3,6 +3,7 @@ import { format } from 'date-fns';
 import { Order } from '@/types/admin';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 
 interface InvoiceLayoutProps {
     order: Order;
@@ -36,7 +37,7 @@ export const InvoiceLayout: React.FC<InvoiceLayoutProps> = ({ order }) => {
                 <div className="space-y-4">
                     <div className="flex items-center space-x-3">
                         {/* Logo Placeholder - should be replaced with actual logo */}
-                        <div className="w-12 h-12 bg-slate-900 rounded flex items-center justify-center text-white font-bold text-xl uppercase tracking-tighter">SD</div>
+                        <div className="w-12 h-12 bg-brand-purple rounded-xl flex items-center justify-center text-white font-bold text-xl uppercase tracking-tighter shadow-lg shadow-brand-purple/20">SD</div>
                         <div>
                             <h1 className="text-xl font-bold tracking-tight text-slate-900">{COMPANY_DETAILS.name}</h1>
                             <p className="text-xs text-slate-500 font-medium tracking-wide">GSTIN: {COMPANY_DETAILS.gstin}</p>
@@ -54,7 +55,7 @@ export const InvoiceLayout: React.FC<InvoiceLayoutProps> = ({ order }) => {
                         <p className="flex justify-end items-center"><span className="text-slate-400 mr-2">Order ID:</span> <span className="font-semibold text-slate-900 font-mono text-xs">{order.id}</span></p>
                         <p className="flex justify-end items-center"><span className="text-slate-400 mr-2">Date:</span> <span className="font-semibold text-slate-900">{format(invoiceDate, 'PPP')}</span></p>
                         <div className="mt-4">
-                            <Badge variant={order.paid ? "success" as any : "destructive"} className="uppercase text-[10px] py-0.5 px-3 rounded-full font-bold">
+                            <Badge className={cn("uppercase text-[10px] py-1 px-4 rounded-full font-bold shadow-none border-none", order.paid ? "bg-brand-light text-brand-purple" : "bg-red-50 text-red-600")}>
                                 {order.paid ? 'PAID' : 'UNPAID'}
                             </Badge>
                         </div>
@@ -148,7 +149,7 @@ export const InvoiceLayout: React.FC<InvoiceLayoutProps> = ({ order }) => {
                     </div>
 
                     {order.paid && (
-                        <div className="bg-emerald-500 text-white px-5 py-4 rounded-2xl flex justify-between items-center shadow-lg shadow-emerald-500/20 translate-y-2">
+                        <div className="bg-brand-purple text-white px-5 py-4 rounded-2xl flex justify-between items-center shadow-xl shadow-brand-purple/20 translate-y-2 border border-white/10">
                             <div className="flex items-center space-x-2">
                                 <div className="h-6 w-6 bg-white/20 rounded-full flex items-center justify-center">
                                     <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">

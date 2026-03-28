@@ -3,18 +3,21 @@ import React, { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {useGrid} from './context/GridContext';
 import { Member } from '@/context/CollageContext';
+import { MobileCenterOverlay } from './MobileCenterOverlay';
 
 interface CellImage {
   [key: string]: string;
 }
 
 interface GridBoardProps {
+  onUploadClick?: () => void;
+  onZoomLevelUpdate?: (zoom: number) => void;
   previewMember?: Member;
   existingMembers?: Member[];
   centerEmptyDefault?: boolean;
 }
 
-const GridBoard: React.FC<GridBoardProps> = ({ previewMember, existingMembers = [], centerEmptyDefault = false }) => {
+const GridBoard: React.FC<GridBoardProps> = ({ previewMember, existingMembers = [], centerEmptyDefault = false, onUploadClick, onZoomLevelUpdate }) => {
   const {
     cellImages,
     setCellImages,
@@ -552,6 +555,13 @@ const GridBoard: React.FC<GridBoardProps> = ({ previewMember, existingMembers = 
                 role="button"
                 tabIndex={0}
               >
+                <MobileCenterOverlay 
+                  onUploadClick={onUploadClick} 
+                  onZoomLevelUpdate={onZoomLevelUpdate} 
+                  currentZoom={previewMember?.zoomLevel} 
+                  hasPhoto={!!previewMember?.photo} 
+                   
+                />
                 {(!previewMember?.photo && (
                     centerEmptyDefault
                       ? !cellImages[cid('center', 0, 0)] // JoinGroup: show placeholder if no uploaded center

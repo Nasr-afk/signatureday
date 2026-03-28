@@ -71,10 +71,17 @@ export default function ReferralRedirect() {
   }, [referralCode, navigate, user?.id]);
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center">
-      <div className="text-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
-        <p className="mt-4 text-muted-foreground">Redirecting...</p>
+    <div className="min-h-screen bg-white flex items-center justify-center p-8">
+      <div className="text-center max-w-xs w-full animate-in fade-in zoom-in duration-500">
+        <div className="relative h-20 w-20 mx-auto mb-8">
+          <div className="absolute inset-0 rounded-full border-4 border-indigo-50 opacity-20"></div>
+          <div className="absolute inset-0 rounded-full border-t-4 border-indigo-600 animate-spin"></div>
+          <div className="absolute inset-0 flex items-center justify-center">
+            <div className="h-2 w-2 bg-indigo-600 rounded-full animate-pulse"></div>
+          </div>
+        </div>
+        <h2 className="text-xl font-bold text-slate-900 mb-2 tracking-tight">Securing Referral</h2>
+        <p className="text-sm font-medium text-slate-400">Handshaking with ambassador system...</p>
       </div>
     </div>
   );

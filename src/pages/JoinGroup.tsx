@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ArrowLeft, Upload, Users, Calendar, Vote, CheckCircle, AlertCircle, ChevronLeft, ChevronRight } from "lucide-react";
-import React, { lazy, Suspense } from "react";
+import React, { lazy, Suspense, useRef } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import PhoneOtpWidgetIndia from "@/components/otp/PhoneOtpWidgetIndia";
@@ -50,6 +50,11 @@ const JoinGroup = () => {
     onPhoneVerified,
     joinPricing
   } = useJoinGroup(groupId);
+
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const triggerPhotoPicker = () => {
+    photoInputRef.current?.click();
+  };
 
   // Template switching hooks MUST run before any early returns (Rules of Hooks)
   const totalMembersForTemplates = group?.totalMembers ?? 0;
@@ -330,11 +335,12 @@ const JoinGroup = () => {
                         {formTouched && memberData.photo && !errors.photo && <span className="text-xs text-green-500 flex items-center"><CheckCircle className="w-3 h-3 mr-1" />Uploaded</span>}
                       </Label>
                       <Input
+                        ref={photoInputRef}
                         id="photo"
                         type="file"
                         accept="image/*"
                         onChange={handlePhotoUpload}
-                        className={`border-purple-200 focus:ring-0 focus:ring-offset-0 focus:border-purple-400 file:bg-purple-50 file:text-purple-700 file:border-0 ${errors.photo ? "border-red-300 focus:border-red-500" : ""}`}
+                        className={`hidden md:block border-purple-200 focus:ring-0 focus:ring-offset-0 focus:border-purple-400 file:bg-purple-50 file:text-purple-700 file:border-0 ${errors.photo ? "border-red-300 focus:border-red-500" : ""}`}
                         aria-invalid={!!errors.photo}
                       />
 
@@ -467,6 +473,7 @@ const JoinGroup = () => {
                               zoomLevel: memberData.zoomLevel
                             }}
                             size="xlarge"
+                            onUploadClick={triggerPhotoPicker}
                           />
                         ) : (
                           <div className="space-y-2">
@@ -476,6 +483,7 @@ const JoinGroup = () => {
                               members={[]}
                               centerEmptyDefault
                               size="xlarge"
+                              onUploadClick={triggerPhotoPicker}
                             />
                             <p className="text-center text-sm text-gray-500">Upload your photo to see yourself in the center</p>
                           </div>

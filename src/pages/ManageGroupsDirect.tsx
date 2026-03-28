@@ -9,10 +9,21 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { TablePagination } from '@/components/admin/TablePagination';
-import { manageGroupsApi, type GroupRowItem } from '@/services/manageGroupsApi';
-import { ArrowLeft } from 'lucide-react';
+import { adminApi } from '@/services/adminApi';
+import { type GroupRowItem } from '@/services/manageGroupsApi';
+import { manageGroupsApi } from '@/services/manageGroupsApi';
+import { Eye, Users } from 'lucide-react';
 import { toast } from 'sonner';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import { format } from 'date-fns';
+import { cn } from '@/lib/utils';
+import { PageHeader } from '@/components/admin/PageHeader';
+import { Pagination } from '@/components/admin/Pagination';
 
 export default function ManageGroupsDirect() {
   const navigate = useNavigate();
@@ -45,105 +56,142 @@ export default function ManageGroupsDirect() {
   }, [navigate, page, pageSize]);
 
   return (
-    <div className="min-h-screen bg-background p-6 md:p-8">
-      <div className="max-w-7xl mx-auto space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">Manage Groups — User Created Group</h1>
-            <p className="text-muted-foreground mt-1">
-              Groups created without an ambassador referral.
-            </p>
-          </div>
-          <Button variant="outline" onClick={() => navigate('/admin')}>
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to Dashboard
-          </Button>
+    <>
+      <div>
+        <div className="flex items-center gap-2 text-sm text-slate-500 mb-4">
+          <button onClick={() => navigate(-1)} className="hover:text-brand-purple transition-colors">
+            ← Back
+          </button>
+          <span>/</span>
+          <span className="text-slate-400">Manage Groups</span>
+          <span>/</span>
+          <span className="font-medium text-slate-700">User Created</span>
         </div>
+        <PageHeader
+          title="User Created Groups"
+          subtitle="Groups created directly by users without an ambassador referral."
+        />
+      </div>
 
-        <div className="rounded-xl border bg-card shadow-sm">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Team/Group Name</TableHead>
-                  <TableHead>Group Code / Link</TableHead>
-                  <TableHead>Group Leader</TableHead>
-                  <TableHead>Members Joined</TableHead>
-                  <TableHead>Created At</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
+      <TooltipProvider delayDuration={300}>
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden mt-6">
+          <div className="overflow-x-auto">
+            <Table className="min-w-full divide-y divide-slate-100">
+              <TableHeader className="bg-slate-50">
+                <TableRow className="hover:bg-transparent -mb-px">
+                  <TableHead className="px-5 py-3.5 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Team/Group Name</TableHead>
+                  <TableHead className="px-5 py-3.5 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">View Group</TableHead>
+                  <TableHead className="px-5 py-3.5 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Group Leader</TableHead>
+                  <TableHead className="px-5 py-3.5 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">Members</TableHead>
+                  <TableHead className="px-5 py-3.5 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">Created At</TableHead>
+                  <TableHead className="px-5 py-3.5 text-right text-xs font-semibold text-slate-500 uppercase tracking-wider">Action</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
-                {loading ? (
+              <TableBody className="divide-y divide-slate-50 bg-white">
+                {loading && (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
-                      Loading…
+                    <TableCell colSpan={6} className="text-center text-slate-400 py-20">
+                      <div className="flex flex-col items-center justify-center space-y-3">
+                        <div className="animate-spin rounded-full h-8 w-8 border-2 border-brand-purple border-t-transparent"></div>
+                        <span className="text-sm font-medium text-slate-600">Loading groups...</span>
+                      </div>
                     </TableCell>
                   </TableRow>
-                ) : groups.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
-                      No direct groups yet.
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  groups.map((g) => (
-                    <TableRow key={g.id}>
-                      <TableCell className="font-medium">{g.teamName}</TableCell>
-                      <TableCell>
-                        <a
-                          href={g.groupLink}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-primary hover:underline"
-                        >
-                          {g.groupCode}
-                        </a>
+                )}
+                {!loading && groups.map((g) => (
+                    <TableRow key={g.id} className="hover:bg-brand-light transition-colors duration-150">
+                      <TableCell className="px-5 py-4 text-sm font-medium text-slate-800">{g.teamName}</TableCell>
+                      <TableCell className="px-5 py-4 text-center">
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <a
+                              href={g.groupLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center text-brand-purple hover:text-brand-dark hover:underline font-mono text-xs bg-brand-light px-2.5 py-1 rounded-lg transition-colors"
+                            >
+                              {g.groupCode.slice(0, 8)}...
+                            </a>
+                          </TooltipTrigger>
+                          <TooltipContent>Open Group in Editor</TooltipContent>
+                        </Tooltip>
                       </TableCell>
-                      <TableCell>
-                        {g.creatorName}
-                        {(g.creatorEmail !== '—' || g.creatorPhone !== '—') && (
-                          <span className="block text-xs text-muted-foreground">
-                            {g.creatorEmail !== '—' && g.creatorEmail}
-                            {g.creatorEmail !== '—' && g.creatorPhone !== '—' && ' · '}
-                            {g.creatorPhone !== '—' && g.creatorPhone}
-                          </span>
-                        )}
+                      <TableCell className="px-5 py-4">
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 rounded-full bg-brand-light text-brand-purple flex items-center justify-center text-xs font-bold flex-shrink-0">
+                            {g.creatorName[0]?.toUpperCase() || '?'}
+                          </div>
+                          <div>
+                            <p className="text-sm font-semibold text-slate-800">{g.creatorName}</p>
+                            {(g.creatorEmail !== '—' || g.creatorPhone !== '—') && (
+                              <p className="text-xs text-slate-400 mt-0.5">
+                                {g.creatorEmail !== '—' && g.creatorEmail}
+                                {g.creatorEmail !== '—' && g.creatorPhone !== '—' && ' · '}
+                                {g.creatorPhone !== '—' && g.creatorPhone}
+                              </p>
+                            )}
+                          </div>
+                        </div>
                       </TableCell>
-                      <TableCell>{g.membersJoined}</TableCell>
-                      <TableCell>
+                      <TableCell className="px-5 py-4 text-center">
+                        <span className="inline-flex items-center justify-center w-8 h-8 rounded-full text-xs font-bold bg-brand-light text-brand-purple">
+                          {g.membersJoined}
+                        </span>
+                      </TableCell>
+                      <TableCell className="px-5 py-4 text-center text-xs text-slate-500 whitespace-nowrap">
                         {g.createdAt
-                          ? new Date(g.createdAt).toLocaleDateString()
+                          ? format(new Date(g.createdAt), 'MMM dd, yyyy')
                           : '—'}
                       </TableCell>
-                      <TableCell className="text-right">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => navigate(`/admin/manage-groups/group/${g.id}`)}
-                        >
-                          View Members
-                        </Button>
+                      <TableCell className="px-5 py-4 text-right">
+                        <TooltipProvider>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="p-2 rounded-lg text-slate-400 hover:text-brand-purple hover:bg-brand-light transition-all h-8 w-8"
+                                onClick={() => navigate(`/admin/manage-groups/group/${g.id}`)}
+                              >
+                                <Users className="h-4 w-4" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent side="left">View Group Members</TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
                       </TableCell>
                     </TableRow>
-                  ))
+                  ))}
+                {!loading && (groups.length === 0 || page >= Math.ceil(total / pageSize) || total === 0) && (
+                  <TableRow className="hover:bg-transparent border-0">
+                    <TableCell colSpan={6} className="py-12 text-center border-0">
+                      <div className="flex flex-col items-center gap-2">
+                        <div className="w-10 h-10 rounded-full bg-slate-50 flex items-center justify-center border border-slate-100">
+                          <Users className="w-5 h-5 text-slate-400" />
+                        </div>
+                        <p className="text-sm font-semibold text-slate-700">No more groups</p>
+                        <p className="text-xs font-medium text-slate-400 border-none m-0 p-0 shadow-none ring-0 outline-none">Showing all {total} of {total} groups</p>
+                      </div>
+                    </TableCell>
+                  </TableRow>
                 )}
               </TableBody>
             </Table>
-            {total > 0 && (
-              <TablePagination
-                currentPage={page}
-                pageSize={pageSize}
-                total={total}
-                onPageChange={(p, newSize) => {
-                  setPage(p);
-                  if (newSize != null) setPageSize(newSize);
-                }}
-                pageSizeOptions={[10, 20, 50]}
-                itemLabel="groups"
-              />
-            )}
           </div>
-      </div>
-    </div>
+          {total > 0 && (
+            <div className="px-6 border-t border-slate-100 bg-slate-50/30">
+              <Pagination
+                currentPage={page}
+                totalPages={Math.ceil(total / pageSize)}
+                onPageChange={setPage}
+                totalItems={total}
+                pageSize={pageSize}
+                onPageSizeChange={setPageSize}
+              />
+            </div>
+          )}
+        </div>
+      </TooltipProvider>
+    </>
   );
 }

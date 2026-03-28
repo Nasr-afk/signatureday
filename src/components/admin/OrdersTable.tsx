@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
 import { format } from 'date-fns';
-import { Eye, Edit3, Download, Check, X, Trash2, RefreshCw } from 'lucide-react';
+import { Eye, Edit3, Download, Check, X, Trash2, ClipboardList } from 'lucide-react';
 import {
   Table,
   TableBody,
@@ -39,17 +39,18 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
-import { TablePagination } from '@/components/admin/TablePagination';
+import { Pagination } from '@/components/admin/Pagination';
 import { ordersApi } from '@/lib/api';
 import { toast } from 'sonner';
+import { cn } from '@/lib/utils';
 
 const getStatusColor = (status: Order['status']) => {
   switch (status) {
-    case 'new': return 'bg-blue-100 text-blue-800';
-    case 'in_progress': return 'bg-yellow-100 text-yellow-800';
-    case 'ready': return 'bg-green-100 text-green-800';
-    case 'shipped': return 'bg-gray-100 text-gray-800';
-    default: return 'bg-gray-100 text-gray-800';
+    case 'new': return 'bg-brand-light text-brand-purple border-brand-purple/20';
+    case 'in_progress': return 'bg-orange-50 text-brand-orange border-brand-orange/20';
+    case 'ready': return 'bg-pink-50 text-brand-pink border-brand-pink/20';
+    case 'shipped': return 'bg-slate-100 text-slate-700 border-slate-200';
+    default: return 'bg-slate-100 text-slate-700 border-slate-200';
   }
 };
 
@@ -69,25 +70,6 @@ export const OrdersTable: React.FC = () => {
     deleteOrder,
     refreshOrders,
   } = useAdminOrders();
-
-  const [reRenderingOrders, setReRenderingOrders] = useState<Set<string>>(new Set());
-
-  const handleReRender = async (orderId: string) => {
-    setReRenderingOrders(prev => new Set(prev).add(orderId));
-    try {
-      await ordersApi.ensureRender(orderId, true);
-      toast.success('Re-render job queued');
-      refreshOrders();
-    } catch (e: any) {
-      toast.error(e.message || 'Failed to re-render');
-    } finally {
-      setReRenderingOrders(prev => {
-        const next = new Set(prev);
-        next.delete(orderId);
-        return next;
-      });
-    }
-  };
 
   const handleSelectAll = (checked: boolean) => {
     if (checked) {
@@ -118,177 +100,165 @@ export const OrdersTable: React.FC = () => {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-md border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-12">
-                <Checkbox
-                  checked={selectedOrders.length === orders.length && orders.length > 0}
-                  onCheckedChange={handleSelectAll}
-                />
-              </TableHead>
-              <TableHead>Order ID</TableHead>
-              <TableHead>Customer</TableHead>
-              <TableHead>Members</TableHead>
-              <TableHead>Variants</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Payment</TableHead>
-              <TableHead>Created</TableHead>
-              <TableHead>Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {orders.map((order) => (
-              <TableRow key={order.id}>
-                <TableCell>
-                  <Checkbox
-                    checked={selectedOrders.includes(order.id)}
-                    onCheckedChange={(checked) => handleSelectOrder(order.id, !!checked)}
-                  />
-                </TableCell>
-                <TableCell className="font-medium">{order.id}</TableCell>
-                <TableCell>
-                  <div>
-                    <div className="font-medium">{order.shipping.name}</div>
-                    <div className="text-sm text-muted-foreground">{order.shipping.email}</div>
-                  </div>
-                </TableCell>
-                <TableCell>{order.members.length}</TableCell>
-                <TableCell>
-                  {order.centerVariantsStatus === 'failed' ? (
-                    <span className="text-sm text-destructive" title="Generation failed">Failed</span>
-                  ) : order.centerVariantsStatus === 'queued' || order.centerVariantsStatus === 'processing' ? (
-                    <span className="text-sm text-amber-600">
-                      {order.centerVariantsDone ?? 0}/{order.centerVariantsTotal || '…'}
-                    </span>
-                  ) : typeof order.centerVariantsTotal === 'number' && order.centerVariantsTotal > 0 ? (
-                    <span className="text-sm text-muted-foreground">
-                      {order.centerVariantsDone ?? 0}/{order.centerVariantsTotal}
-                    </span>
-                  ) : (
-                    <span className="text-sm text-muted-foreground">—</span>
-                  )}
-                </TableCell>
-                <TableCell>
-                  <Select
-                    value={order.status}
-                    onValueChange={(value: Order['status']) => handleStatusChange(order.id, value)}
-                  >
-                    <SelectTrigger className="w-32">
-                      <Badge className={getStatusColor(order.status)} variant="secondary">
-                        <SelectValue />
-                      </Badge>
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="new">New</SelectItem>
-                      <SelectItem value="in_progress">In Progress</SelectItem>
-                      <SelectItem value="ready">Ready</SelectItem>
-                      <SelectItem value="shipped">Shipped</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </TableCell>
-                <TableCell>
-                  <div className="flex items-center space-x-1">
-                    {order.paid ? (
-                      <Check className="h-4 w-4 text-green-600" />
-                    ) : (
-                      <X className="h-4 w-4 text-red-600" />
-                    )}
-                    <span className={order.paid ? 'text-green-600' : 'text-red-600'}>
-                      {order.paid ? 'Paid' : 'Unpaid'}
-                    </span>
-                  </div>
-                </TableCell>
-                <TableCell>
-                  {format(new Date(order.createdAt), 'MMM dd, yyyy')}
-                </TableCell>
-                <TableCell>
-                  <div className="flex items-center space-x-1">
-                    <TooltipProvider>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
+    <TooltipProvider delayDuration={300}>
+      <div className="space-y-4">
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+          <div className="overflow-x-auto">
+            <Table className="min-w-full divide-y divide-slate-100">
+              <TableHeader className="bg-slate-50">
+                <TableRow className="hover:bg-transparent -mb-px">
+                  <TableHead className="w-10 px-3 py-3 text-center">
+                    <Checkbox
+                      checked={selectedOrders.length === orders.length && orders.length > 0}
+                      onCheckedChange={handleSelectAll}
+                    />
+                  </TableHead>
+                  <TableHead className="px-3 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Order ID</TableHead>
+                  <TableHead className="px-3 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Customer</TableHead>
+                  <TableHead className="px-3 py-3 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">Members</TableHead>
+                  <TableHead className="px-3 py-3 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</TableHead>
+                  <TableHead className="px-3 py-3 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">Payment</TableHead>
+                  <TableHead className="px-3 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Created</TableHead>
+                  <TableHead className="px-3 py-3 text-right text-xs font-semibold text-slate-500 uppercase tracking-wider">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody className="divide-y divide-slate-50 bg-white">
+                {orders.map((order) => (
+                    <TableRow key={order.id} className="hover:bg-brand-light transition-colors duration-150">
+                      <TableCell className="px-3 py-3 text-center">
+                        <Checkbox
+                          checked={selectedOrders.includes(order.id)}
+                          onCheckedChange={(checked) => handleSelectOrder(order.id, !!checked)}
+                        />
+                      </TableCell>
+                      <TableCell className="px-3 py-3">
+                        <span className="font-mono text-[11px] bg-brand-light text-brand-purple px-2 py-1.5 rounded-md inline-block break-all max-w-[110px] leading-tight">
+                          {order.id}
+                        </span>
+                      </TableCell>
+                      <TableCell className="px-3 py-3">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-full bg-brand-light text-brand-purple flex items-center justify-center text-xs font-bold flex-shrink-0">
+                            {order.shipping.name[0]?.toUpperCase() || '?'}
+                          </div>
+                          <div className="min-w-0 max-w-[160px] sm:max-w-[200px]">
+                            <p className="text-sm font-semibold text-slate-800 truncate">{order.shipping.name}</p>
+                            <p className="text-[11px] text-slate-400 mt-0.5 truncate">{order.shipping.email}</p>
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className="px-3 py-3 text-center">
+                        <span className="w-7 h-7 mx-auto rounded-full bg-brand-light text-brand-purple text-xs font-bold flex items-center justify-center">
+                          {order.members.length}
+                        </span>
+                      </TableCell>
+                      <TableCell className="px-3 py-3 text-center">
+                        <Select
+                          value={order.status}
+                          onValueChange={(value: Order['status']) => handleStatusChange(order.id, value)}
+                        >
+                          <SelectTrigger className="w-[90px] mx-auto h-7 bg-transparent border-none shadow-none focus:ring-0 p-0 hover:bg-transparent -ml-1">
+                            <span className={cn("inline-flex items-center justify-center px-2 py-0.5 rounded-full text-[11px] font-semibold w-full whitespace-nowrap", getStatusColor(order.status))}>
+                              <SelectValue />
+                            </span>
+                          </SelectTrigger>
+                          <SelectContent className="font-medium text-[11px]">
+                            <SelectItem value="new">New</SelectItem>
+                            <SelectItem value="in_progress">In Progress</SelectItem>
+                            <SelectItem value="ready">Ready</SelectItem>
+                            <SelectItem value="shipped">Shipped</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </TableCell>
+                      <TableCell className="px-3 py-3 text-center">
+                        <div className="flex items-center justify-center">
+                          {order.paid ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-brand-light text-brand-purple whitespace-nowrap">
+                              ✓ Paid
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-50 text-red-700 whitespace-nowrap">
+                              Unpaid
+                            </span>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell className="px-3 py-3 text-left text-xs text-slate-500 font-medium whitespace-nowrap">
+                        {format(new Date(order.createdAt), 'MMM dd, yy')}
+                      </TableCell>
+                      <TableCell className="px-3 py-3 text-right">
+                        <div className="flex items-center justify-end">
                           <Button
                             variant="ghost"
-                            size="sm"
+                            size="icon"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-brand-purple hover:bg-brand-light transition-all h-7 w-7"
                             onClick={() => openOrderTab(order.id)}
+                            title="View order details"
                           >
-                            <Eye className="h-4 w-4" />
+                            <Eye className="w-3.5 h-3.5" />
                           </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>View Order</TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-                    <TooltipProvider>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleReRender(order.id)}
-                            disabled={reRenderingOrders.has(order.id)}
-                            className="text-blue-600 hover:text-blue-700 hover:bg-blue-50"
-                          >
-                            <RefreshCw className={`h-4 w-4 ${reRenderingOrders.has(order.id) ? 'animate-spin' : ''}`} />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          {order.centerVariantsStatus === 'processing' || order.centerVariantsStatus === 'queued' 
-                            ? 'Force re-render (current job may still be running)' 
-                            : 'Re-render variants'}
-                        </TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-                    <AlertDialog>
-                      <AlertDialogTrigger asChild>
-                        <TooltipProvider>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button variant="ghost" size="sm" className="text-red-600 hover:text-red-700 hover:bg-red-50">
-                                <Trash2 className="h-4 w-4" />
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition-all h-7 w-7"
+                                title="Delete order"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
                               </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>Delete Order</TooltipContent>
-                          </Tooltip>
-                        </TooltipProvider>
-                      </AlertDialogTrigger>
-                      <AlertDialogContent>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>Delete order {order.id}?</AlertDialogTitle>
-                          <AlertDialogDescription>
-                            This action cannot be undone. This will permanently delete the order and remove its data.
-                          </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                          <AlertDialogCancel>Cancel</AlertDialogCancel>
-                          <AlertDialogAction
-                            className="bg-red-600 hover:bg-red-700"
-                            onClick={() => deleteOrder(order.id)}
-                          >
-                            Delete
-                          </AlertDialogAction>
-                        </AlertDialogFooter>
-                      </AlertDialogContent>
-                    </AlertDialog>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent className="rounded-2xl border-none shadow-2xl">
+                              <AlertDialogHeader>
+                                <AlertDialogTitle className="text-xl font-bold text-slate-900">Confirm Deletion</AlertDialogTitle>
+                                <AlertDialogDescription className="text-slate-500 font-medium">
+                                  Are you sure you want to delete order <span className="font-mono text-indigo-600 font-bold">{order.id}</span>? 
+                                  This action is irreversible.
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter className="gap-2">
+                                <AlertDialogCancel className="rounded-xl font-bold border-slate-200">Cancel</AlertDialogCancel>
+                                <AlertDialogAction
+                                  className="bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold shadow-lg shadow-red-100"
+                                  onClick={() => deleteOrder(order.id)}
+                                >
+                                  Delete Permanently
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
+                        </div>
+                      </TableCell>
+                  </TableRow>
+                ))}
+                {(orders.length === 0 || currentPage >= Math.ceil(orderCount / pageSize) || orderCount === 0) && (
+                  <TableRow className="hover:bg-transparent border-0">
+                    <TableCell colSpan={8} className="py-12 text-center border-0">
+                      <div className="flex flex-col items-center gap-2">
+                        <div className="w-10 h-10 rounded-full bg-slate-50 flex items-center justify-center border border-slate-100">
+                          <ClipboardList className="w-5 h-5 text-slate-400" />
+                        </div>
+                        <p className="text-sm font-semibold text-slate-700">No more orders</p>
+                        <p className="text-xs font-medium text-slate-400 border-none m-0 p-0 shadow-none ring-0 outline-none">Showing all {orderCount} of {orderCount} orders</p>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                )}
+            </TableBody>
+          </Table>
+          </div>
+        </div>
+
+        <Pagination
+          currentPage={currentPage}
+          pageSize={pageSize}
+          totalItems={orderCount}
+          totalPages={Math.ceil(orderCount / pageSize)}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+          itemLabel="orders"
+        />
       </div>
-      <TablePagination
-        currentPage={currentPage}
-        pageSize={pageSize}
-        total={orderCount}
-        onPageChange={(page, newPageSize) => {
-          setCurrentPage(page);
-          if (newPageSize != null) setPageSize(newPageSize);
-        }}
-        pageSizeOptions={[10, 20, 50]}
-        itemLabel="orders"
-      />
-    </div>
+    </TooltipProvider>
   );
 };

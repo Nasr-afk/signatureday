@@ -41,6 +41,7 @@ import HelpCenter from "./pages/HelpCenter";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
 import RenderBootstrap from "./pages/RenderBootstrap";
 import RenderCanvas from "./pages/RenderCanvas";
+import { AdminLayout } from "./components/admin/AdminLayout";
 
 const queryClient = new QueryClient();
 
@@ -113,65 +114,19 @@ const App = () => (
                 path="/admin"
                 element={
                   <ProtectedRoute requiresAdmin>
-                    <AdminDashboard />
+                    <AdminLayout />
                   </ProtectedRoute>
                 }
-              />
-              <Route
-                path="/admin/colleges"
-                element={
-                  <ProtectedRoute requiresAdmin>
-                    <CollegeDashboard />
-                  </ProtectedRoute>
-                }
-              />
-              <Route path="/admin/order" element={
-                <ProtectedRoute requiresAdmin>
-                  <AdminOrders />
-                </ProtectedRoute>
-              } />
-              <Route path="/ambassador/signup" element={<AmbassadorSignup />} />
-              <Route path="/ambassador/:ambassadorId" element={<AmbassadorDashboard />} />
-              <Route
-                path="/admin/ambassadors"
-                element={
-                  <ProtectedRoute requiresAdmin>
-                    <AmbassadorAdmin />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/admin/ambassadors/:ambassadorId"
-                element={
-                  <ProtectedRoute requiresAdmin>
-                    <AmbassadorDetails />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/admin/manage-groups/ambassador-led"
-                element={
-                  <ProtectedRoute requiresAdmin>
-                    <ManageGroupsAmbassadorLed />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/admin/manage-groups/direct"
-                element={
-                  <ProtectedRoute requiresAdmin>
-                    <ManageGroupsDirect />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/admin/manage-groups/group/:groupId"
-                element={
-                  <ProtectedRoute requiresAdmin>
-                    <ManageGroupsGroupMembers />
-                  </ProtectedRoute>
-                }
-              />
+              >
+                <Route index element={<AdminDashboard />} />
+                <Route path="colleges" element={<CollegeDashboard />} />
+                <Route path="order" element={<AdminOrders />} />
+                <Route path="ambassadors" element={<AmbassadorAdmin />} />
+                <Route path="ambassadors/:ambassadorId" element={<AmbassadorDetails />} />
+                <Route path="manage-groups/ambassador-led" element={<ManageGroupsAmbassadorLed />} />
+                <Route path="manage-groups/direct" element={<ManageGroupsDirect />} />
+                <Route path="manage-groups/group/:groupId" element={<ManageGroupsGroupMembers />} />
+              </Route>
               <Route path="/ref/:referralCode" element={<ReferralRedirect />} />
               {/* Render pages for server-side Puppeteer (no auth - token in URL) */}
               <Route path="/render/bootstrap/:orderId" element={<RenderBootstrap />} />

@@ -29,45 +29,50 @@ export const getAdminStats = async (req, res) => {
     };
     const days = rangeToDays(range);
     // Totals
-    const [totalOrders, paidOrders, groups] = await Promise.all([
+    const [totalOrders, paidOrders, groups, allPaidOrders] = await Promise.all([
       Order.countDocuments({}),
       Order.countDocuments({ paid: true }),
-      Group.find({}).select('members createdAt').lean(),
+      Group.find({}).select('members pricePerMember ambassadorId createdAt').lean(),
+      Order.find({ paid: true }).populate('groupId', 'pricePerMember').lean(),
     ]);
 
-    // Members and revenue (₹200/member)
-    const totalMembers = groups.reduce((sum, g) => sum + (g.members?.length || 0), 0);
-    const totalRevenue = totalMembers * 200;
+    // Members and revenue (BASED ON PAID ORDERS)
+    const paidMembersCount = allPaidOrders.reduce((sum, o) => sum + (o.members?.length || 0), 0);
+    const totalRevenue = allPaidOrders.reduce((sum, o) => {
+      const count = Array.isArray(o.members) ? o.members.length : 0;
+      const price = o.groupId?.pricePerMember || 189;
+      return sum + (count * price);
+    }, 0);
 
-    // Distinct customers by shipping.email
-    const distinctEmails = await Order.distinct('shipping.email', { 'shipping.email': { $ne: null } });
+    const ambassadorGroupsCount = groups.filter(g => g.ambassadorId).length;
+    const directGroupsCount = groups.filter(g => !g.ambassadorId).length;
+
+    // Distinct customers by shipping.email (PAID ONLY)
+    const distinctEmails = await Order.distinct('shipping.email', { paid: true, 'shipping.email': { $ne: null } });
     const totalCustomers = distinctEmails.length;
 
-    // Repeat customers
+    // Repeat customers (PAID ONLY)
     const emailCounts = await Order.aggregate([
-      { $match: { 'shipping.email': { $ne: null } } },
+      { $match: { paid: true, 'shipping.email': { $ne: null } } },
       { $group: { _id: '$shipping.email', c: { $sum: 1 } } },
       { $match: { c: { $gt: 1 } } },
       { $count: 'repeat' },
     ]);
     const repeatCustomers = emailCounts?.[0]?.repeat || 0;
 
-    // Avg order value
-    const avgOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
+    // Avg order value (BASED ON PAID ORDERS)
+    const avgOrderValue = paidOrders > 0 ? totalRevenue / paidOrders : 0;
 
     // Trend: last 7d vs previous 7d
     const now = new Date();
     const start7 = daysAgo(7);
     const start14 = daysAgo(14);
 
-    const groupsLast7 = await Group.find({ createdAt: { $gte: start7, $lt: now } }).select('members').lean();
-    const groupsPrev7 = await Group.find({ createdAt: { $gte: start14, $lt: start7 } }).select('members').lean();
+    const paidLast7 = allPaidOrders.filter(o => o.createdAt >= start7 && o.createdAt < now);
+    const paidPrev7 = allPaidOrders.filter(o => o.createdAt >= start14 && o.createdAt < start7);
 
-    const membersLast7 = groupsLast7.reduce((s, g) => s + (g.members?.length || 0), 0);
-    const membersPrev7 = groupsPrev7.reduce((s, g) => s + (g.members?.length || 0), 0);
-
-    const revenueLast7 = membersLast7 * 200;
-    const revenuePrev7 = membersPrev7 * 200;
+    const revenueLast7 = paidLast7.reduce((s, o) => s + (o.members?.length || 0) * (o.groupId?.pricePerMember || 189), 0);
+    const revenuePrev7 = paidPrev7.reduce((s, o) => s + (o.members?.length || 0) * (o.groupId?.pricePerMember || 189), 0);
 
     const percentChangeRevenue = revenuePrev7 === 0 ? (revenueLast7 > 0 ? 100 : 0) : ((revenueLast7 - revenuePrev7) / revenuePrev7) * 100;
 
@@ -93,10 +98,11 @@ export const getAdminStats = async (req, res) => {
 
     // Revenue trend for last 7 days using PAID orders
     const startTrend = daysAgo(days - 1); // include today
+
     const paidRecent = await Order.find({
       paid: true,
       createdAt: { $gte: startTrend }
-    }).select('createdAt members').lean();
+    }).populate('groupId', 'pricePerMember').lean();
 
     const revenueTrend = Array.from({ length: days }).map((_, idx) => {
       const day = new Date(startTrend);
@@ -104,10 +110,12 @@ export const getAdminStats = async (req, res) => {
       day.setHours(0, 0, 0, 0);
       const dayEnd = new Date(day);
       dayEnd.setDate(day.getDate() + 1);
+      
       const dayItems = paidRecent.filter(o => o.createdAt >= day && o.createdAt < dayEnd);
       const ordersCount = dayItems.length;
       const membersCount = dayItems.reduce((s, o) => s + (o.members?.length || 0), 0);
-      const revenue = membersCount * 200;
+      const revenue = dayItems.reduce((s, o) => s + (o.members?.length || 0) * (o.groupId?.pricePerMember || 189), 0);
+      
       return {
         date: day.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
         revenue,
@@ -119,6 +127,7 @@ export const getAdminStats = async (req, res) => {
     const recentOrdersRaw = await Order.find({})
       .sort({ createdAt: -1 })
       .limit(10)
+      .populate('groupId', 'pricePerMember')
       .lean({ virtuals: true });
 
     const recentOrders = recentOrdersRaw.map((o) => ({
@@ -126,7 +135,7 @@ export const getAdminStats = async (req, res) => {
       orderId: o.clientOrderId || String(o._id),
       customerName: o.shipping?.name || '—',
       membersCount: Array.isArray(o.members) ? o.members.length : 0,
-      totalAmount: (Array.isArray(o.members) ? o.members.length : 0) * 200,
+      totalAmount: (Array.isArray(o.members) ? o.members.length : 0) * (o.groupId?.pricePerMember || 189),
       status: o.status,
       paymentStatus: o.paid ? 'paid' : 'pending',
       createdAt: o.createdAt
@@ -153,7 +162,7 @@ export const getAdminStats = async (req, res) => {
       designName: String(d._id || 'unknown'),
       previewImage: '/images/designs.png',
       ordersCount: d.ordersCount || 0,
-      revenue: (d.membersCount || 0) * 200,
+      revenue: (d.membersCount || 0) * 189, // Default to 189 for aggregate stats
     }));
 
     // ---------------- COLLEGE-WISE STATS ----------------
@@ -277,7 +286,9 @@ export const getAdminStats = async (req, res) => {
         percentChangeRevenue,
         percentChangeCustomers,
         repeatCustomers,
-        totalMembers,
+        totalMembers: paidMembersCount,
+        ambassadorGroupsCount,
+        directGroupsCount,
         conversionRate,
       },
       orderStatus,
@@ -289,6 +300,86 @@ export const getAdminStats = async (req, res) => {
   } catch (err) {
     console.error('getAdminStats error:', err);
     return res.status(500).json({ message: 'Failed to fetch admin stats' });
+  }
+};
+
+/**
+ * @desc    Get condensed dashboard stats for "Option B" frontend design
+ * @route   GET /api/admin/dashboard/stats
+ * @access  Admin
+ */
+export const getDashboardStats = async (req, res) => {
+  try {
+    const range = String(req.query.range || '7d');
+    const rangeToDays = (r) => {
+      switch (r) {
+        case '30d': return 30;
+        case '120d': return 120;
+        case '365d': return 365;
+        default: return 7;
+      }
+    };
+    const days = rangeToDays(range);
+
+    // Reuse aggregation logic (condensed for dashboard)
+    const [totalOrders, paidOrders, groups, allPaidOrders] = await Promise.all([
+      Order.countDocuments({}),
+      Order.countDocuments({ paid: true }),
+      Group.find({}).select('members ambassadorId createdAt').lean(),
+      Order.find({ paid: true }).populate('groupId', 'pricePerMember').lean(),
+    ]);
+
+    const totalRevenue = allPaidOrders.reduce((sum, o) => {
+      const count = Array.isArray(o.members) ? o.members.length : 0;
+      const price = o.groupId?.pricePerMember || 189;
+      return sum + (count * price);
+    }, 0);
+
+    const distinctEmails = await Order.distinct('shipping.email', { paid: true, 'shipping.email': { $ne: null } });
+    const totalCustomers = distinctEmails.length;
+    const avgOrderValue = paidOrders > 0 ? totalRevenue / paidOrders : 0;
+
+    const ambassadorGroups = groups.filter(g => g.ambassadorId).length;
+    const userCreatedGroups = groups.filter(g => !g.ambassadorId).length;
+    const conversionRate = totalOrders > 0 ? Math.round((paidOrders / totalOrders) * 100) : 0;
+
+    // Trend calculation
+    const now = new Date();
+    const startRange = daysAgo(days);
+    const startPrevRange = daysAgo(days * 2);
+
+    // Orders trend
+    const ordersThis = await Order.countDocuments({ createdAt: { $gte: startRange, $lt: now } });
+    const ordersPrev = await Order.countDocuments({ createdAt: { $gte: startPrevRange, $lt: startRange } });
+    const totalOrdersTrend = ordersPrev === 0 ? (ordersThis > 0 ? 100 : 0) : Math.round(((ordersThis - ordersPrev) / ordersPrev) * 100);
+
+    // Revenue trend
+    const revThis = allPaidOrders.filter(o => o.createdAt >= startRange && o.createdAt < now)
+      .reduce((s, o) => s + (o.members?.length || 0) * (o.groupId?.pricePerMember || 189), 0);
+    const revPrev = allPaidOrders.filter(o => o.createdAt >= startPrevRange && o.createdAt < startRange)
+      .reduce((s, o) => s + (o.members?.length || 0) * (o.groupId?.pricePerMember || 189), 0);
+    const totalRevenueTrend = revPrev === 0 ? (revThis > 0 ? 100 : 0) : Math.round(((revThis - revPrev) / revPrev) * 100);
+
+    // Customer trend
+    const custThis = await Order.distinct('shipping.email', { 'shipping.email': { $ne: null }, createdAt: { $gte: startRange, $lt: now } });
+    const custPrev = await Order.distinct('shipping.email', { 'shipping.email': { $ne: null }, createdAt: { $gte: startPrevRange, $lt: startRange } });
+    const totalCustomersTrend = custPrev.length === 0 ? (custThis.length > 0 ? 100 : 0) : Math.round(((custThis.length - custPrev.length) / custPrev.length) * 100);
+
+    return res.json({
+      totalOrders,
+      totalOrdersTrend,
+      totalRevenue: Math.round(totalRevenue),
+      totalRevenueTrend,
+      totalCustomers,
+      totalCustomersTrend,
+      avgOrderValue: Math.round(avgOrderValue),
+      ambassadorGroups,
+      userCreatedGroups,
+      conversionRate
+    });
+  } catch (err) {
+    console.error('getDashboardStats error:', err);
+    return res.status(500).json({ message: 'Failed to fetch dashboard stats' });
   }
 };
 
@@ -461,9 +552,11 @@ export const listAmbassadorsWithGroups = async (req, res) => {
         $group: {
           _id: '$ambassadorId',
           groupsCount: { $sum: 1 },
-          totalMembersJoined: { $sum: { $size: { $ifNull: ['$members', []] } } }
+          totalMembersJoined: { $sum: { $size: { $ifNull: ['$members', []] } } },
+          lastGroupCreatedAt: { $max: '$createdAt' }
         }
-      }
+      },
+      { $sort: { lastGroupCreatedAt: -1 } }
     ]);
 
     if (agg.length === 0) {
@@ -528,7 +621,7 @@ export const listAmbassadorGroupsAdmin = async (req, res) => {
         id: g._id.toString(),
         teamName: g.name,
         groupCode: g._id.toString(),
-        groupLink: `${origin}/join/${g._id}`,
+        groupLink: `${origin}/editor/${g._id}`,
         creatorName: creator?.name ?? g.name ?? '—',
         creatorEmail: creator?.email ?? '—',
         creatorPhone: g.phone ?? '—',
@@ -583,7 +676,7 @@ export const listDirectGroups = async (req, res) => {
         id: g._id.toString(),
         teamName: g.name,
         groupCode: g._id.toString(),
-        groupLink: `${origin}/join/${g._id}`,
+        groupLink: `${origin}/editor/${g._id}`,
         creatorName: creator?.name ?? g.name ?? '—',
         creatorEmail: creator?.email ?? '—',
         creatorPhone: g.phone ?? '—',
@@ -651,7 +744,7 @@ export const getGroupWithParticipants = async (req, res) => {
         id: group._id.toString(),
         teamName: group.name,
         groupCode: group._id.toString(),
-        groupLink: `${origin}/join/${group._id}`,
+        groupLink: `${origin}/editor/${group._id}`,
         createdAt: group.createdAt,
         ambassador: ambassador
           ? { name: ambassador.name, referralCode: ambassador.referralCode }

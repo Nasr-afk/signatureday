@@ -6,35 +6,49 @@ import { OrderFilters } from '@/components/admin/OrderFilters';
 import { OrderTabs } from '@/components/admin/OrderTabs';
 import { OrderDetailPanel } from '@/components/admin/OrderDetailPanel';
 import { useAdminOrders } from '@/components/admin/AdminOrdersContext';
+import { PageHeader } from '@/components/admin/PageHeader';
+import { Button } from '@/components/ui/button';
+import { RefreshCw } from 'lucide-react';
 
 const AdminOrdersContent: React.FC = () => {
   const { activeTab } = useAdminOrders();
 
   return (
-    <div className="h-screen flex flex-col overflow-hidden">
-      {/* Header */}
-      <div className="shrink-0 border-b bg-background p-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold">Order Management</h1>
-            <p className="text-muted-foreground">Manage and process customer orders</p>
-          </div>
+    <div className="flex flex-col h-full">
+      <PageHeader
+        title="Order Management"
+        subtitle="Manage and process customer orders"
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-2 border-slate-200 shadow-sm"
+            onClick={() => window.location.reload()}
+          >
+            <RefreshCw className="h-4 w-4" />
+            Refresh
+          </Button>
+        }
+      />
+
+      <div className="mt-6 flex flex-col flex-1 min-h-0">
+
+        {/* Tabs */}
+        <div className="shrink-0">
+          <OrderTabs />
         </div>
-      </div>
 
-      {/* Tabs */}
-      <OrderTabs />
-
-      {/* Main Content - scrollable */}
-      <div className="flex-1 min-h-0 overflow-y-auto">
-        {activeTab ? (
-          <OrderDetailPanel orderId={activeTab} />
-        ) : (
-          <div className="p-6 space-y-6">
-            <OrderFilters />
-            <OrdersTable />
-          </div>
-        )}
+        {/* Main Content - scrollable */}
+        <div className="flex-1 min-h-0 overflow-y-auto mt-4 px-1 pb-6">
+          {activeTab ? (
+            <OrderDetailPanel orderId={activeTab} />
+          ) : (
+            <div className="space-y-6">
+              <OrderFilters />
+              <OrdersTable />
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

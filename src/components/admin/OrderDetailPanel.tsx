@@ -465,7 +465,7 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand-purple"></div>
       </div>
     );
   }
@@ -508,15 +508,23 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
           </p>
         </div>
         <div className="flex items-center space-x-2">
-          <Badge variant={order.paid ? 'default' : 'destructive'}>
-            {order.paid ? 'Paid' : 'Unpaid'}
+          {order.paid ? (
+            <Badge className="bg-brand-light text-brand-purple border-brand-purple/20 shadow-none hover:bg-brand-light">
+              Paid
+            </Badge>
+          ) : (
+            <Badge variant="destructive">
+              Unpaid
+            </Badge>
+          )}
+          <Badge variant="outline" className="border-slate-200 capitalize">
+            {order.status.replace('_', ' ')}
           </Badge>
-          <Badge variant="outline">{order.status}</Badge>
           <Button
             variant="outline"
             size="sm"
             onClick={() => setShowInvoiceModal(true)}
-            className="flex items-center space-x-2"
+            className="flex items-center space-x-2 border-brand-purple/20 text-brand-purple hover:bg-brand-light"
           >
             <CreditCard className="h-4 w-4" />
             <span>Invoice</span>
@@ -529,28 +537,27 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
         onValueChange={(v) => setActiveTab(v as 'overview' | 'members' | 'preview' | 'editor' | 'settings')}
         className="w-full"
       >
-        <TabsList className="grid w-full grid-cols-5">
-          <TabsTrigger value="overview" className="flex items-center space-x-2">
+        <TabsList className="grid w-full grid-cols-5 bg-slate-50/50 p-1 border border-slate-100 rounded-xl">
+          <TabsTrigger value="overview" className="flex items-center space-x-2 data-[state=active]:text-brand-purple data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg transition-all capitalize">
             <User className="h-4 w-4" />
             <span>Overview</span>
           </TabsTrigger>
-          <TabsTrigger value="members" className="flex items-center space-x-2">
+          <TabsTrigger value="members" className="flex items-center space-x-2 data-[state=active]:text-brand-purple data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg transition-all capitalize">
             <Users className="h-4 w-4" />
             <span>Members ({order.members.length})</span>
           </TabsTrigger>
-          <TabsTrigger value="preview" className="flex items-center space-x-2">
+          <TabsTrigger value="preview" className="flex items-center space-x-2 data-[state=active]:text-brand-purple data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg transition-all capitalize">
             <Eye className="h-4 w-4" />
             <span>Preview</span>
           </TabsTrigger>
-          <TabsTrigger value="editor" className="flex items-center space-x-2">
+          <TabsTrigger value="editor" className="flex items-center space-x-2 data-[state=active]:text-brand-purple data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg transition-all capitalize">
             <Edit className='h-4 w-4' />
             <span>Editor</span>
           </TabsTrigger>
-          <TabsTrigger value="settings" className="flex items-center space-x-2">
+          <TabsTrigger value="settings" className="flex items-center space-x-2 data-[state=active]:text-brand-purple data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg transition-all capitalize">
             <Settings className="h-4 w-4" />
             <span>Settings</span>
           </TabsTrigger>
-
         </TabsList>
 
         <TabsContent value="overview" className="space-y-6">
@@ -558,7 +565,7 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
             {/* Customer & Shipping */}
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center space-x-2">
+                <CardTitle className="flex items-center space-x-2 text-brand-purple">
                   <User className="h-4 w-4" />
                   <span>Customer Details</span>
                 </CardTitle>
@@ -584,7 +591,7 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
             {/* Payment Info */}
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center space-x-2">
+                <CardTitle className="flex items-center space-x-2 text-brand-purple">
                   <CreditCard className="h-4 w-4" />
                   <span>Payment Details</span>
                 </CardTitle>
@@ -601,9 +608,15 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                   </div>
                   <div className="flex justify-between">
                     <span>Status:</span>
-                    <Badge variant={order.paid ? 'default' : 'destructive'}>
-                      {order.paid ? 'Paid' : 'Unpaid'}
-                    </Badge>
+                    {order.paid ? (
+                      <Badge className="bg-green-50 text-green-700 shadow-none border-green-100">
+                        Paid
+                      </Badge>
+                    ) : (
+                      <Badge variant="destructive">
+                        Unpaid
+                      </Badge>
+                    )}
                   </div>
                 </div>
               </CardContent>
@@ -614,17 +627,18 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
+                <div className="flex items-center space-x-2 text-brand-purple">
                   <Package className="h-4 w-4" />
                   <span>Order Description</span>
                 </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setEditingDescription(!editingDescription)}
-                >
-                  <Edit3 className="h-4 w-4" />
-                </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-slate-400 hover:text-brand-purple"
+                    onClick={() => setEditingDescription(!editingDescription)}
+                  >
+                    <Edit3 className="h-4 w-4" />
+                  </Button>
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -679,7 +693,7 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                   {order.members.map((member) => (
                     <TableRow
                       key={member.id}
-                      className="cursor-pointer hover:bg-muted/40"
+                      className="cursor-pointer hover:bg-brand-light transition-colors"
                       onClick={() => {
                         // Navigate to editor
                         setActiveTab('editor');

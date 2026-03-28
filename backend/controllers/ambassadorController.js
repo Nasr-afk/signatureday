@@ -27,61 +27,78 @@ export const listAmbassadors = async (req, res) => {
       ];
     }
 
-    // Basic ambassador list with search
-    const items = await Ambassador.find(searchQuery)
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit);
-
-    const totalCount = await Ambassador.countDocuments(searchQuery);
-
-    // Collect IDs for reward aggregation
-    const ids = items.map(a => a._id.toString());
-
-    // ---------- REWARDS AGGREGATION (PAID + PENDING) ----------
-    // Convert ObjectIds to ObjectId instances for $in query
-    const objectIds = ids.map(id => new mongoose.Types.ObjectId(id));
-
-    const rewardsAgg = await AmbassadorReward.aggregate([
-      { $match: { ambassadorId: { $in: objectIds } } },
+    // ---------- UNIFIED AGGREGATION (AMBASSADORS + GROUP COUNTS + REWARDS) ----------
+    const ambassadorsAgg = await Ambassador.aggregate([
+      { $match: searchQuery },
+      { $sort: { createdAt: -1 } },
+      { $skip: skip },
+      { $limit: limit },
+      // Lookup groups to count them
       {
-        $group: {
-          _id: "$ambassadorId",
+        $lookup: {
+          from: 'groups',
+          localField: '_id',
+          foreignField: 'ambassadorId',
+          as: 'groups'
+        }
+      },
+      // Also lookup rewards to get totals
+      {
+        $lookup: {
+          from: 'ambassadorrewards', // Note: collection names are usually lowercase plurals
+          localField: '_id',
+          foreignField: 'ambassadorId',
+          as: 'rewards'
+        }
+      },
+      {
+        $addFields: {
+          totalGroups: { $size: '$groups' },
           rewardsPaid: {
             $sum: {
-              $cond: [
-                { $in: [{ $toLower: "$status" }, ["paid"]] },
-                "$rewardAmount",
-                0
-              ]
+              $map: {
+                input: '$rewards',
+                as: 'r',
+                in: {
+                  $cond: [
+                    { $in: [{ $toLower: '$$r.status' }, ['paid']] },
+                    '$$r.rewardAmount',
+                    0
+                  ]
+                }
+              }
             }
           },
           rewardsPending: {
             $sum: {
-              $cond: [
-                { $in: [{ $toLower: "$status" }, ["pending"]] },
-                "$rewardAmount",
-                0
-              ]
+              $map: {
+                input: '$rewards',
+                as: 'r',
+                in: {
+                  $cond: [
+                    { $in: [{ $toLower: '$$r.status' }, ['pending']] },
+                    '$$r.rewardAmount',
+                    0
+                  ]
+                }
+              }
             }
           }
+        }
+      },
+      {
+        $project: {
+          groups: 0,
+          rewards: 0
         }
       }
     ]);
 
-    // Create lookup map → ambassadorId → totals
-    const rewardMap = new Map(
-      rewardsAgg.map(r => [
-        r._id.toString(),
-        {
-          rewardsPaid: r.rewardsPaid || 0,
-          rewardsPending: r.rewardsPending || 0
-        }
-      ])
-    );
+    const totalCount = await Ambassador.countDocuments(searchQuery);
 
-    // ---------- FINAL RESPONSE MAPPING ----------
-    const mapped = items.map(a => ({
+    const baseAppUrl = process.env.APP_BASE_URL || "http://localhost:8080";
+
+    const mapped = ambassadorsAgg.map(a => ({
       id: a._id.toString(),
       name: a.name,
       email: a.email,
@@ -89,24 +106,20 @@ export const listAmbassadors = async (req, res) => {
       college: a.college,
       city: a.city,
       referralCode: a.referralCode,
-      referralLink:
-        (process.env.APP_BASE_URL || "http://localhost:8080") +
-        "/ref/" +
-        a.referralCode,
+      referralLink: baseAppUrl + "/ref/" + a.referralCode,
       upiId: a.payoutMethod?.upiId ?? a.upiId,
       createdAt: a.createdAt,
-
-      // FIX → Now frontend receives `totals`
-      totals: rewardMap.get(a._id.toString()) || {
-        rewardsPaid: 0,
-        rewardsPending: 0
-      }
+      totals: {
+        rewardsPaid: a.rewardsPaid || 0,
+        rewardsPending: a.rewardsPending || 0
+      },
+      totalGroups: a.totalGroups || 0
     }));
 
     return res.json({
       items: mapped,
       total: totalCount,
-      totalCount, // Keep for backward compatibility
+      totalCount,
       page,
       limit,
       hasMore: skip + mapped.length < totalCount,

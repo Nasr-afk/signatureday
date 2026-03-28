@@ -14,6 +14,8 @@ interface GridPreviewProps {
   centerEmptyDefault?: boolean;
   /** Rendered in the center of the grid when provided (e.g. "Waiting for members" + Invite button for hex). */
   emptyCenter?: React.ReactNode;
+  /** Optional handlers for mobile center upload UX. */
+  onUploadClick?: () => void;
 }
 
 // Hexagon SVG modules and path resolver
@@ -82,6 +84,7 @@ export const GridPreview: React.FC<GridPreviewProps> = ({
   activeMember,
   centerEmptyDefault = false,
   emptyCenter,
+  onUploadClick,
 }) => {
   const [PreviewComp, setPreviewComp] = useState<React.LazyExoticComponent<React.ComponentType> | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -243,6 +246,7 @@ export const GridPreview: React.FC<GridPreviewProps> = ({
       previewMember?: Member;
       existingMembers?: Member[];
       centerEmptyDefault?: boolean;
+      onUploadClick?: () => void;
     }>;
 
     // Show loading if members are still being processed
@@ -263,6 +267,7 @@ export const GridPreview: React.FC<GridPreviewProps> = ({
             previewMember={processedActiveMember}
             existingMembers={processedMembers}
             centerEmptyDefault={centerEmptyDefault}
+            onUploadClick={onUploadClick}
           />
         </Suspense>
       </GridProvider>
@@ -293,6 +298,7 @@ export const GridPreview: React.FC<GridPreviewProps> = ({
         centerEmptyDefault={centerEmptyDefault}
         size={size}
         emptyCenter={emptyCenter}
+        onUploadClick={onUploadClick}
       />
     );
   }

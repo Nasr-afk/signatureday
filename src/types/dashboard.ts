@@ -9,6 +9,8 @@ export interface DashboardStats {
   conversionRate: number;
   repeatCustomers: number;
   totalMembers: number;
+  ambassadorGroupsCount: number;
+  directGroupsCount: number;
   percentChangeOrders: number;
   percentChangeRevenue: number;
   percentChangeCustomers: number;

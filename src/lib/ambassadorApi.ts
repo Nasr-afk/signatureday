@@ -17,6 +17,9 @@ export interface AmbassadorResponse {
   referralCode: string;
   referralLink: string;
   upiId?: string;
+  college?: string;
+  city?: string;
+  createdAt?: string;
 }
 
 export interface AmbassadorStatsResponse {

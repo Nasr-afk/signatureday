@@ -65,7 +65,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onToggleMode }) => {
   return (
     <Card className="w-full max-w-md border-none shadow-2xl bg-white/95 backdrop-blur-md rounded-3xl">
       <CardHeader className="text-center pb-4">
-        <CardTitle className="text-2xl font-heading bg-gradient-to-r from-purple-600 to-pink-600 text-transparent bg-clip-text">
+        <CardTitle className="text-2xl font-heading bg-gradient-to-r from-brand-purple to-brand-pink text-transparent bg-clip-text">
           Login
         </CardTitle>
         <CardDescription className="text-slate-500">Sign in to your account</CardDescription>
@@ -80,7 +80,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onToggleMode }) => {
               placeholder="Enter your email"
               value={formData.email}
               onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              className="h-11 bg-slate-50/50 border-slate-200 focus:border-purple-400 focus-visible:ring-0 focus-visible:ring-offset-0 rounded-2xl"
+              className="h-11 bg-slate-50/50 border-slate-200 focus:border-brand-purple/50 focus-visible:ring-0 focus-visible:ring-offset-0 rounded-2xl transition-all"
               required
             />
           </div>
@@ -92,13 +92,13 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onToggleMode }) => {
               placeholder="Enter your password"
               value={formData.password}
               onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-              className="h-11 bg-slate-50/50 border-slate-200 focus:border-purple-400 focus-visible:ring-0 focus-visible:ring-offset-0 rounded-2xl"
+              className="h-11 bg-slate-50/50 border-slate-200 focus:border-brand-purple/50 focus-visible:ring-0 focus-visible:ring-offset-0 rounded-2xl transition-all"
               required
             />
           </div>
           <Button
             type="submit"
-            className="w-full h-11 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-2xl shadow-lg shadow-purple-200 hover:shadow-xl hover:scale-[1.02] active:scale-100 transition-all font-semibold"
+            className="w-full h-11 bg-gradient-to-r from-brand-purple to-brand-pink text-white rounded-2xl shadow-lg shadow-brand-purple/20 hover:shadow-xl hover:scale-[1.02] active:scale-100 transition-all font-semibold border-none"
             disabled={isLoading}
           >
             {isLoading ? 'Signing in...' : 'Sign In'}
@@ -134,7 +134,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onToggleMode }) => {
         </Button>
         
         <div className="mt-4 text-center">
-          <Link to="/forgot-password" className="text-sm text-blue-600 hover:underline">
+          <Link to="/forgot-password" shaking-text="true" className="text-sm text-brand-purple hover:text-brand-dark hover:underline font-medium transition-colors">
             Forgot password?
           </Link>
         </div>

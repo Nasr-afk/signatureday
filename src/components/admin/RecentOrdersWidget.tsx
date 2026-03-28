@@ -25,28 +25,28 @@ export const RecentOrdersWidget = ({ orders, loading }: RecentOrdersWidgetProps)
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'new':
-        return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300';
+        return 'bg-brand-light text-brand-purple border-brand-purple/20';
       case 'in_progress':
-        return 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300';
+        return 'bg-orange-50 text-brand-orange border-brand-orange/20';
       case 'ready':
-        return 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-300';
+        return 'bg-pink-50 text-brand-pink border-brand-pink/20';
       case 'shipped':
-        return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300';
+        return 'bg-slate-100 text-slate-700 border-slate-200';
       default:
-        return 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-300';
+        return 'bg-slate-50 text-slate-500 border-slate-100';
     }
   };
 
   const getPaymentStatusColor = (status: string) => {
     switch (status) {
       case 'paid':
-        return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300';
+        return 'bg-brand-light text-brand-purple border-brand-purple/20';
       case 'pending':
-        return 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300';
+        return 'bg-orange-50 text-brand-orange border-brand-orange/20';
       case 'failed':
-        return 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300';
+        return 'bg-red-50 text-red-600 border-red-100';
       default:
-        return 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-300';
+        return 'bg-slate-50 text-slate-500 border-slate-100';
     }
   };
 
@@ -66,36 +66,34 @@ export const RecentOrdersWidget = ({ orders, loading }: RecentOrdersWidgetProps)
 
   if (loading) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Recent Orders</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-3">
-            {[1, 2, 3, 4, 5].map((i) => (
-              <Skeleton key={i} className="h-12 w-full" />
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+      <div className="flex flex-col">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-lg font-semibold text-gray-800">Recent Orders</h2>
+        </div>
+        <div className="space-y-3">
+          {[1, 2, 3, 4, 5].map((i) => (
+            <Skeleton key={i} className="h-12 w-full" />
+          ))}
+        </div>
+      </div>
     );
   }
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle>Recent Orders</CardTitle>
+    <div className="flex flex-col">
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="text-lg font-semibold text-gray-800">Recent Orders</h2>
         <Button
           variant="ghost"
           size="sm"
           onClick={() => navigate('/admin/order')}
-          className="gap-1"
+          className="text-sm text-brand-purple font-medium hover:underline gap-1 hover:bg-brand-light"
         >
           View All
           <ArrowRight className="h-4 w-4" />
         </Button>
-      </CardHeader>
-      <CardContent>
+      </div>
+      <div className="overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
@@ -147,7 +145,7 @@ export const RecentOrdersWidget = ({ orders, loading }: RecentOrdersWidgetProps)
             ))}
           </TableBody>
         </Table>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 };

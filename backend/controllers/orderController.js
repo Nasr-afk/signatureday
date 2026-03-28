@@ -140,13 +140,31 @@ export const getOrders = async (req, res) => {
       const groupIdStr = g ? (typeof g === 'object' && g._id ? String(g._id) : String(g)) : undefined;
       const oid = o.clientOrderId || String(o._id);
       const rs = renderMap[oid];
-      const cvCount = o.centerVariantImages?.length ?? 0;
-      const membersWithPhotos = (o.members || []).filter(m => m?.photo && m.photo.trim() !== '').length;
       
-      // Use render status if available, otherwise fall back to stored images
-      const done = rs ? rs.completedVariants : cvCount;
-      const total = rs ? rs.totalVariants : (membersWithPhotos >= 2 ? membersWithPhotos : 0);
-      const status = rs ? rs.status : (cvCount > 0 ? 'completed' : null);
+      // Filter variants by the relevant gridTemplate for this order, defaulting missing gridType to 'square'
+      const relevantVariants = rs?.variants?.filter(v => (v.gridType || 'square') === gridTemplate) || [];
+      
+      let done = 0;
+      let total = 0;
+      
+      if (rs) {
+        // If we have detailed variants matching the template, use those. 
+        // Otherwise fall back to the top-level counts (likely from an older order or single-template run)
+        if (relevantVariants.length > 0) {
+          done = relevantVariants.filter(v => v.status === 'completed').length;
+          total = relevantVariants.length;
+        } else {
+          done = rs.completedVariants || 0;
+          total = rs.totalVariants || 0;
+        }
+      } else {
+        // Fallback to stored images and member count if no render status document exists
+        done = o.centerVariantImages?.filter(img => (img.gridType || 'square') === gridTemplate).length ?? 0;
+        const membersWithPhotos = (o.members || []).filter(m => m?.photo && m.photo.trim() !== '').length;
+        total = membersWithPhotos >= 2 ? membersWithPhotos : 0;
+      }
+      
+      const status = rs ? rs.status : (done > 0 ? 'completed' : null);
       
       return {
         ...o,
@@ -467,8 +485,27 @@ export const deleteOrder = async (req, res) => {
       query = { clientOrderId: id };
     }
 
-    const deleted = await Order.findOneAndDelete(query);
-    if (!deleted) return res.status(404).json({ message: 'Order not found' });
+    // Find the order first to get its clientOrderId for cleanup
+    const order = await Order.findOne(query);
+    if (!order) return res.status(404).json({ message: 'Order not found' });
+
+    const orderId = order.clientOrderId || String(order._id);
+
+    // Perform the deletion
+    await order.deleteOne();
+
+    // Clean up associated records
+    try {
+      await Promise.all([
+        OrderRenderStatus.deleteMany({ orderId }),
+        VariationTemplate.deleteMany({ orderId })
+      ]);
+      console.log(`[Order] Cleaned up associated records for ${orderId}`);
+    } catch (cleanupErr) {
+      // Non-blocking cleanup failure
+      console.error(`[Order] Cleanup failed for ${orderId}:`, cleanupErr.message);
+    }
+
     return res.status(204).send();
   } catch (err) {
     console.error('deleteOrder error:', err);

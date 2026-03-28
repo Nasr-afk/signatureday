@@ -2,37 +2,57 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { MetricCard } from '@/components/admin/MetricCard';
+import { StatCard } from '@/components/admin/StatCard';
 import { RecentOrdersWidget } from '@/components/admin/RecentOrdersWidget';
-import { OrderStatusChart } from '@/components/admin/OrderStatusChart';
-import { RevenueChart } from '@/components/admin/RevenueChart';
-import { CollegeStatsChart } from '@/components/admin/CollegeStatsChart';
 import { adminApi } from '@/services/adminApi';
 import { AdminDashboardData } from '@/types/dashboard';
-import { AdminSidebar } from '@/components/admin/AdminSidebar';
+import { LocalStorageService } from '@/lib/localStorage';
 import {
   ShoppingCart,
   DollarSign,
   Users,
   TrendingUp,
   RefreshCw,
-  UserCheck,
   Clock,
+  ArrowRight,
+  ShoppingBag,
+  User as UserIcon,
 } from 'lucide-react';
+import { PageHeader } from '@/components/admin/PageHeader';
 import { toast } from 'sonner';
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
   const [data, setData] = useState<AdminDashboardData | null>(null);
+  const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [range, setRange] = useState<'7d' | '30d' | '120d' | '365d'>('7d');
+  
+  const loadStats = async () => {
+    try {
+      const token = LocalStorageService.loadAuthToken();
+      const res = await fetch(`/api/admin/dashboard/stats?range=${range}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      const statData = await res.json();
+      setStats(statData);
+    } catch (err) {
+      console.error('Failed to fetch dashboard stats:', err);
+    }
+  };
 
   const fetchDashboardData = async (isRefresh = false) => {
     try {
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
 
-      const dashboardData = await adminApi.getDashboardData(range);
+      const [dashboardData] = await Promise.all([
+        adminApi.getDashboardData(range),
+        loadStats()
+      ]);
       setData(dashboardData);
 
       if (isRefresh) {
@@ -40,7 +60,6 @@ export default function AdminDashboard() {
       }
     } catch (error) {
       console.error('Failed to fetch dashboard data:', error);
-      // If auth required and missing, navigate to admin orders (protected) or show error
       const status = (error as any)?.status;
       if (status === 401 || status === 403) {
         toast.error('Please sign in as admin to view the dashboard');
@@ -64,149 +83,118 @@ export default function AdminDashboard() {
   };
 
   return (
-    <div className="flex h-screen overflow-hidden bg-white">
-      <AdminSidebar />
-      <main className="flex-1 min-h-0 overflow-y-auto bg-white pt-0 px-6 md:px-8 pb-6 md:pb-8 space-y-6">
-          {/* Header - sticky, flush at top */}
-          <div className="sticky top-0 z-10 -mx-6 md:-mx-8 px-6 md:px-8 pt-6 md:pt-8 pb-4 bg-white border-b border-border/50 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div>
-              <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
-              <p className="text-muted-foreground mt-1">
-                Welcome back! Here's your business overview.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={range}
-                onChange={(e) => setRange(e.target.value as any)}
-                className="border rounded-md px-2 py-1 text-sm"
-                aria-label="Select timeframe"
-              >
-                <option value="7d">Last 7 days</option>
-                <option value="30d">Last 1 month</option>
-                <option value="120d">Last 4 months</option>
-                <option value="365d">Last 1 year</option>
-              </select>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleRefresh}
-                disabled={refreshing}
-                className="gap-2"
-              >
-                <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
-                Refresh
-              </Button>
-              <Button onClick={() => navigate('/admin/order')} size="sm">
-                View All Orders
-              </Button>
-            </div>
-          </div>
+    <>
+      <PageHeader
+        title="Dashboard"
+        subtitle="Welcome back! Here's your business overview."
+        actions={
+          <>
+            <select
+              value={range}
+              onChange={(e) => setRange(e.target.value as any)}
+              className="border border-slate-200 rounded-md px-3 py-1.5 text-sm bg-white shadow-sm focus:ring-2 focus:ring-brand-purple transition-all outline-none"
+              aria-label="Select timeframe"
+            >
+              <option value="7d">Last 7 days</option>
+              <option value="30d">Last 1 month</option>
+              <option value="120d">Last 4 months</option>
+              <option value="365d">Last 1 year</option>
+            </select>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleRefresh}
+              disabled={refreshing}
+              className="gap-2 border-brand-purple/20 shadow-sm bg-white hover:bg-brand-light text-brand-purple font-semibold h-9"
+            >
+              <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+              Refresh
+            </Button>
+            <Button 
+              onClick={() => navigate('/admin/order')} 
+              size="sm"
+              className="bg-gradient-to-br from-[#7C3AED] to-[#EC4899] text-white shadow-md hover:opacity-90 font-semibold h-9 px-4 transition-all"
+            >
+              View All Orders
+            </Button>
+          </>
+        }
+      />
 
-          {/* Key Metrics */}
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            <MetricCard
-              title="Total Orders"
-              value={data?.stats.totalOrders || 0}
-              percentChange={data?.stats.percentChangeOrders}
-              trend={
-                data?.stats.percentChangeOrders && data.stats.percentChangeOrders > 0
-                  ? 'up'
-                  : 'down'
-              }
-              icon={ShoppingCart}
-              loading={loading}
-              subtitle="vs prev 7d"
-            />
-            <MetricCard
-              title="Total Revenue"
-              value={data?.stats.totalRevenue || 0}
-              unit="₹"
-              percentChange={data?.stats.percentChangeRevenue}
-              trend={
-                data?.stats.percentChangeRevenue && data.stats.percentChangeRevenue > 0
-                  ? 'up'
-                  : 'down'
-              }
-              icon={DollarSign}
-              loading={loading}
-              subtitle="vs prev 7d"
-            />
-            <MetricCard
-              title="Total Customers"
-              value={data?.stats.totalCustomers || 0}
-              percentChange={data?.stats.percentChangeCustomers}
-              trend={
-                data?.stats.percentChangeCustomers && data.stats.percentChangeCustomers > 0
-                  ? 'up'
-                  : 'down'
-              }
-              icon={Users}
-              loading={loading}
-              subtitle="vs prev 7d"
-            />
-            <MetricCard
-              title="Avg Order Value"
-              value={`₹${data?.stats.avgOrderValue.toFixed(2) || 0}`}
-              icon={TrendingUp}
-              loading={loading}
-            />
-          </div>
+      {/* Metric Cards Section (2 Rows - Option B Design) */}
+      <div className="flex flex-col gap-5 mb-8">
+        {/* Row 1 */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <StatCard 
+            title="Total Orders" 
+            value={stats?.totalOrders} 
+            trend={stats?.totalOrdersTrend} 
+            trendLabel="vs prev range" 
+            icon={ShoppingCart} 
+            color="purple" 
+            isLoading={loading} 
+          />
+          <StatCard 
+            title="Total Revenue" 
+            value={stats?.totalRevenue ? `₹${stats.totalRevenue.toLocaleString('en-IN')}` : undefined} 
+            trend={stats?.totalRevenueTrend} 
+            trendLabel="vs prev range" 
+            icon={DollarSign} 
+            color="pink" 
+            isLoading={loading} 
+          />
+          <StatCard 
+            title="Total Customers" 
+            value={stats?.totalCustomers} 
+            trend={stats?.totalCustomersTrend} 
+            trendLabel="vs prev range" 
+            icon={Users} 
+            color="orange" 
+            isLoading={loading} 
+          />
+          <StatCard 
+            title="Avg Order Value" 
+            value={stats?.avgOrderValue ? `₹${stats.avgOrderValue.toLocaleString('en-IN')}` : undefined} 
+            trendLabel="Avg per order" 
+            icon={TrendingUp} 
+            color="deepPurple" 
+            isLoading={loading} 
+          />
+        </div>
 
-          {/* Secondary Metrics */}
-          <div className="grid gap-4 md:grid-cols-3">
-            <MetricCard
-              title="Repeat Customers"
-              value={data?.stats.repeatCustomers || 0}
-              subtitle={
-                data?.stats.totalCustomers
-                  ? `${(
-                      (data.stats.repeatCustomers / data.stats.totalCustomers) *
-                      100
-                    ).toFixed(1)}% of total`
-                  : ''
-              }
-              icon={UserCheck}
-              loading={loading}
-            />
-            <MetricCard
-              title="Total Members"
-              value={data?.stats.totalMembers || 0}
-              subtitle={
-                data?.stats.totalOrders
-                  ? `avg: ${(data.stats.totalMembers / data.stats.totalOrders).toFixed(0)}/order`
-                  : ''
-              }
-              icon={Users}
-              loading={loading}
-            />
-            <MetricCard
-              title="Conversion Rate"
-              value={`${data?.stats.conversionRate.toFixed(1) || 0}%`}
-              icon={Clock}
-              loading={loading}
-            />
-          </div>
+        {/* Row 2 */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          <StatCard 
+            title="Ambassador Groups" 
+            value={stats?.ambassadorGroups} 
+            trendLabel="Groups with ambassador" 
+            icon={Users} 
+            color="orange" 
+            isLoading={loading} 
+          />
+          <StatCard 
+            title="User Created Groups" 
+            value={stats?.userCreatedGroups} 
+            trendLabel="Direct groups" 
+            icon={UserIcon} 
+            color="purple" 
+            isLoading={loading} 
+          />
+          <StatCard 
+            title="Conversion Rate" 
+            value={stats?.conversionRate !== undefined ? `${stats.conversionRate}%` : undefined} 
+            trendLabel="Overall rate" 
+            icon={Clock} 
+            color="pink" 
+            isLoading={loading} 
+          />
+        </div>
+      </div>
 
-          {/* Charts Row */}
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            <div className="md:col-span-1 lg:col-span-1">
-              <RevenueChart data={data?.revenueTrend || []} loading={loading} />
-            </div>
-            <div className="md:col-span-1 lg:col-span-1">
-              <OrderStatusChart
-                data={data?.orderStatus || { new: 0, in_progress: 0, ready: 0, shipped: 0 }}
-                loading={loading}
-              />
-            </div>
-            <div className="md:col-span-2 lg:col-span-1">
-              <CollegeStatsChart data={data?.collegeStats || []} loading={loading} />
-            </div>
-          </div>
-
-          {/* Recent Orders */}
-          <RecentOrdersWidget orders={data?.recentOrders || []} loading={loading} />
-      </main>
-    </div>
+      {/* Recent Orders - add clear top spacing */}
+      <div className="mt-2 bg-white rounded-2xl shadow-sm border p-6">
+        <RecentOrdersWidget orders={data?.recentOrders || []} loading={loading} />
+      </div>
+    </>
   );
 }

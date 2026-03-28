@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Member } from '@/context/CollageContext';
+import { MdOutlineCloudUpload } from 'react-icons/md';
 
 type Slot = {
   id: string;
@@ -255,6 +256,8 @@ interface HexagonSvgGridProps {
   size?: 'small' | 'medium' | 'large' | 'xlarge';
   /** Rendered exactly in the center of the card (over the center hex). */
   emptyCenter?: React.ReactNode;
+  /** Optional handler to open existing upload picker (JoinGroup). */
+  onUploadClick?: () => void;
 }
 
 export const HexagonSvgGrid: React.FC<HexagonSvgGridProps> = ({
@@ -265,20 +268,37 @@ export const HexagonSvgGrid: React.FC<HexagonSvgGridProps> = ({
   centerEmptyDefault = false,
   size = 'large',
   emptyCenter,
+  onUploadClick,
 }) => {
   const [isDesktop, setIsDesktop] = useState(
     typeof window !== 'undefined' && window.innerWidth >= 1024
+  );
+  const [isMobile, setIsMobile] = useState(
+    typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches
   );
   const [slots, setSlots] = useState<Slot[]>([]);
   const [viewBox, setViewBox] = useState({ width: 595.3, height: 936 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const svgRef = React.useRef<SVGSVGElement | null>(null);
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  const [centerLocalSrc, setCenterLocalSrc] = React.useState<string | null>(null);
+
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 1024px)');
     const handler = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
     mq.addEventListener('change', handler);
     setIsDesktop(mq.matches);
+    return () => mq.removeEventListener('change', handler);
+  }, []);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 768px)');
+    const handler = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    mq.addEventListener('change', handler);
+    setIsMobile(mq.matches);
     return () => mq.removeEventListener('change', handler);
   }, []);
 
@@ -315,6 +335,19 @@ export const HexagonSvgGrid: React.FC<HexagonSvgGridProps> = ({
   }, [svgPath]);
 
   const { width, height } = viewBox;
+
+  const useExternalUpload = typeof onUploadClick === 'function';
+  const showUploadIcon = isMobile && (useExternalUpload ? !previewMember?.photo : !centerLocalSrc);
+
+  const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+
+  const openPicker = React.useCallback(() => {
+    if (useExternalUpload) {
+      onUploadClick?.();
+      return;
+    }
+    fileInputRef.current?.click();
+  }, [useExternalUpload, onUploadClick]);
 
   const getPhotoForSlot = (slotIndex: number): string => {
     if (slotIndex === 0) {
@@ -364,7 +397,26 @@ export const HexagonSvgGrid: React.FC<HexagonSvgGridProps> = ({
     <div className="flex flex-col items-center justify-center min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-2 md:p-6">
       <div className="relative bg-white rounded-xl shadow-2xl p-1 md:p-3 w-full">
         <div style={containerStyle}>
+          {!useExternalUpload ? (
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const url = URL.createObjectURL(file);
+                setCenterLocalSrc((prev) => {
+                  if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+                  return url;
+                });
+                e.currentTarget.value = '';
+              }}
+            />
+          ) : null}
           <svg
+            ref={svgRef}
             viewBox={`0 0 ${width} ${height}`}
             preserveAspectRatio="xMidYMid meet"
             style={{ display: 'block', width: '100%', height: '100%' }}
@@ -383,6 +435,10 @@ export const HexagonSvgGrid: React.FC<HexagonSvgGridProps> = ({
               const imgSize = Math.max(bw, bh);
               const imgX = bx + (bw - imgSize) / 2;
               const imgY = by + (bh - imgSize) / 2;
+              const isCenter = slotIndex === 0;
+              const showUploadIcon = isCenter && isMobile && (useExternalUpload ? !previewMember?.photo : !centerLocalSrc);
+
+              const effectiveCenterPhoto = isCenter && !useExternalUpload && centerLocalSrc ? centerLocalSrc : photo;
               return (
                 <g key={s.id}>
                   <path
@@ -393,42 +449,76 @@ export const HexagonSvgGrid: React.FC<HexagonSvgGridProps> = ({
                     stroke="#231f20"
                     strokeMiterlimit={10}
                   />
-                  <image
-                    href={photo}
-                    x={imgX}
-                    y={imgY}
-                    width={imgSize}
-                    height={imgSize}
-                    preserveAspectRatio="xMidYMid slice"
-                    clipPath={`url(#hex-clip-${s.id})`}
-                    style={{ pointerEvents: 'none' }}
-                  />
+                  {effectiveCenterPhoto ? (
+                    <image
+                      href={effectiveCenterPhoto}
+                      x={imgX}
+                      y={imgY}
+                      width={imgSize}
+                      height={imgSize}
+                      preserveAspectRatio="xMidYMid slice"
+                      clipPath={`url(#hex-clip-${s.id})`}
+                      style={{ pointerEvents: 'none' }}
+                      transform={undefined}
+                    />
+                  ) : null}
+
+                  {/* Tap target on center image (mobile): reopen picker */}
+                  {isCenter && isMobile ? (
+                    <rect
+                      x={imgX}
+                      y={imgY}
+                      width={imgSize}
+                      height={imgSize}
+                      fill="transparent"
+                      clipPath={`url(#hex-clip-${s.id})`}
+                      style={{ touchAction: 'manipulation', pointerEvents: 'all' }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openPicker();
+                      }}
+                      onTouchStart={(e) => {
+                        e.stopPropagation();
+                      }}
+                    />
+                  ) : null}
                 </g>
               );
             })}
           </svg>
         </div>
 
-        {emptyCenter != null && slots[0] && (() => {
+        {/* Upload icon overlay button (mobile only, center hex) */}
+        {showUploadIcon && slots[0] ? (() => {
           const center = slots[0];
           const { x: cx, y: cy, width: cw, height: ch } = center.bbox;
-          const inset = 0.02;
+          const btnSize = 56;
+          const left = `${((cx + cw / 2) / width) * 100}%`;
+          const top = `${((cy + ch / 2) / height) * 100}%`;
           return (
-            <div
-              className="absolute flex items-center justify-center pointer-events-none"
-              style={{
-                left: `${(cx / width) * 100 + inset * 100}%`,
-                top: `${(cy / height) * 100 + inset * 100}%`,
-                width: `${(cw / width) * 100 - inset * 200}%`,
-                height: `${(ch / height) * 100 - inset * 200}%`,
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                openPicker();
               }}
+              onTouchStart={(e) => e.stopPropagation()}
+              className="absolute grid place-items-center rounded-full bg-black/40 backdrop-blur-sm text-white shadow-md"
+              style={{
+                width: btnSize,
+                height: btnSize,
+                left,
+                top,
+                transform: 'translate(-50%, -50%)',
+              }}
+              aria-label="Upload center image"
             >
-              <div className="pointer-events-auto flex flex-col items-center justify-center text-center p-2 w-full h-full overflow-hidden box-border text-xs [&_button]:text-xs [&_button]:py-1.5 [&_button]:px-2 [&_p]:text-xs [&_p]:mb-1">
-                {emptyCenter}
-              </div>
-            </div>
+              <MdOutlineCloudUpload className="text-white" size={26} />
+            </button>
           );
-        })()}
+        })() : null}
+
+        {null}
       </div>
     </div>
   );

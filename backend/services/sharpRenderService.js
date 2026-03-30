@@ -18,7 +18,7 @@ import { renderHexVariant, getHexCanvasConfig, getHexCellDimensions } from './he
 import fetch from 'node-fetch';
 
 // Configuration
-const MAX_CONCURRENT_FETCHES = 5;
+const MAX_CONCURRENT_FETCHES = 15;
 const IMAGE_FETCH_TIMEOUT_MS = 30000;
 
 // Output image settings - compressed for efficiency
@@ -483,82 +483,87 @@ const processRenderJob = async (orderId, order, statusId) => {
 
     const results = [];
     const failedVariants = [];
+    const CONCURRENT_RENDERS = 4; // Render variants in parallel batches
 
-    // Process each variant
-    for (let i = 0; i < allVariants.length; i++) {
-      const variant = allVariants[i];
-      const variantId = variant.id;
-      const gridType = variant.gridType;
-      const centerMemberId = variant.centerMember.id || variant.centerMember.memberRollNumber;
-      const centerMemberName = variant.centerMember?.name;
+    // Process each variant in chunks
+    for (let i = 0; i < allVariants.length; i += CONCURRENT_RENDERS) {
+      const chunk = allVariants.slice(i, i + CONCURRENT_RENDERS);
+      
+      await Promise.all(chunk.map(async (variant, chunkIndex) => {
+        const originalIndex = i + chunkIndex;
+        const variantId = variant.id;
+        const gridType = variant.gridType;
+        const centerMemberId = variant.centerMember.id || variant.centerMember.memberRollNumber;
+        const centerMemberName = variant.centerMember?.name;
 
-      console.log(`[SharpRender] Rendering ${gridType} variant ${i + 1}/${allVariants.length}: ${variantId} (center: ${centerMemberName})`);
+        console.log(`[SharpRender] Rendering ${gridType} variant ${originalIndex + 1}/${allVariants.length}: ${variantId} (center: ${centerMemberName})`);
 
-      try {
-        // Render with appropriate service based on grid type
-        let imageBuffer;
-        if (gridType === 'hexagonal') {
-          const hexCanvasConfig = getHexCanvasConfig(order.members.length);
-          imageBuffer = await renderHexVariant(order, variant, hexImageBuffersMap, hexCanvasConfig);
-        } else {
-          imageBuffer = await renderVariantWithSharp(order, variant, imageBuffersMap, squareCanvasConfig);
-        }
-
-        // Upload to Cloudinary with grid type in folder path
-        const uploadResult = await uploadToCloudinary(imageBuffer, `center-variants/${orderId}/${gridType}`);
-
-        // Save to VariationTemplates collection with gridType
-        await VariationTemplate.create({
-          orderId,
-          variantId,
-          gridType,
-          centerMemberId,
-          centerMemberName,
-          imageUrl: uploadResult.url,
-          width: uploadResult.width || (gridType === 'hexagonal' ? 1200 : squareCanvasConfig.width),
-          height: uploadResult.height || (gridType === 'hexagonal' ? 1900 : squareCanvasConfig.height),
-          sizeBytes: uploadResult.sizeBytes || imageBuffer.length,
-          format: uploadResult.format || 'jpeg',
-          status: 'completed'
-        });
-
-        // Update render status
-        await OrderRenderStatus.updateOne(
-          { _id: statusId, "variants.variantId": variantId },
-          {
-            $set: {
-              "variants.$.status": 'completed',
-              "variants.$.imageUrl": uploadResult.url,
-              "variants.$.centerMemberName": centerMemberName
-            },
-            $inc: { completedVariants: 1 }
+        try {
+          // Render with appropriate service based on grid type
+          let imageBuffer;
+          if (gridType === 'hexagonal') {
+            const hexCanvasConfig = getHexCanvasConfig(order.members.length);
+            imageBuffer = await renderHexVariant(order, variant, hexImageBuffersMap, hexCanvasConfig);
+          } else {
+            imageBuffer = await renderVariantWithSharp(order, variant, imageBuffersMap, squareCanvasConfig);
           }
-        );
 
-        results.push({ variantId, imageUrl: uploadResult.url, centerMemberName, gridType });
-        console.log(`[SharpRender] Completed ${gridType} variant ${variantId} (${Math.round(imageBuffer.length / 1024)}KB)`);
+          // Upload to Cloudinary with grid type in folder path
+          const uploadResult = await uploadToCloudinary(imageBuffer, `center-variants/${orderId}/${gridType}`);
 
-      } catch (variantError) {
-        console.error(`[SharpRender] Failed ${gridType} variant ${variantId}:`, variantError.message);
-        failedVariants.push({ variantId, gridType, error: variantError.message });
+          // Save to VariationTemplates collection with gridType
+          await VariationTemplate.create({
+            orderId,
+            variantId,
+            gridType,
+            centerMemberId,
+            centerMemberName,
+            imageUrl: uploadResult.url,
+            width: uploadResult.width || (gridType === 'hexagonal' ? 1200 : squareCanvasConfig.width),
+            height: uploadResult.height || (gridType === 'hexagonal' ? 1900 : squareCanvasConfig.height),
+            sizeBytes: uploadResult.sizeBytes || imageBuffer.length,
+            format: uploadResult.format || 'jpeg',
+            status: 'completed'
+          });
 
-        // Save failed status to VariationTemplates
-        await VariationTemplate.create({
-          orderId,
-          variantId,
-          gridType,
-          centerMemberId,
-          centerMemberName,
-          imageUrl: '',
-          status: 'failed',
-          error: variantError.message
-        });
+          // Update render status
+          await OrderRenderStatus.updateOne(
+            { _id: statusId, "variants.variantId": variantId },
+            {
+              $set: {
+                "variants.$.status": 'completed',
+                "variants.$.imageUrl": uploadResult.url,
+                "variants.$.centerMemberName": centerMemberName
+              },
+              $inc: { completedVariants: 1 }
+            }
+          );
 
-        await OrderRenderStatus.updateOne(
-          { _id: statusId, "variants.variantId": variantId },
-          { $set: { "variants.$.status": 'failed', "variants.$.error": variantError.message } }
-        );
-      }
+          results.push({ variantId, imageUrl: uploadResult.url, centerMemberName, gridType });
+          console.log(`[SharpRender] Completed ${gridType} variant ${variantId} (${Math.round(imageBuffer.length / 1024)}KB)`);
+
+        } catch (variantError) {
+          console.error(`[SharpRender] Failed ${gridType} variant ${variantId}:`, variantError.message);
+          failedVariants.push({ variantId, gridType, error: variantError.message });
+
+          // Save failed status to VariationTemplates
+          await VariationTemplate.create({
+            orderId,
+            variantId,
+            gridType,
+            centerMemberId,
+            centerMemberName,
+            imageUrl: '',
+            status: 'failed',
+            error: variantError.message
+          });
+
+          await OrderRenderStatus.updateOne(
+            { _id: statusId, "variants.variantId": variantId },
+            { $set: { "variants.$.status": 'failed', "variants.$.error": variantError.message } }
+          );
+        }
+      }));
     }
 
     const allFailed = failedVariants.length === allVariants.length;

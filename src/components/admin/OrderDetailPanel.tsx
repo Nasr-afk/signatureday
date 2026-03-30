@@ -747,25 +747,55 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                           const nameY = Math.round(72 * s);
                           let nameH = Math.round(100 * s);
                           const rawName = (member.name || 'Name').trim() || 'Name';
-                          const compactLen = rawName.replace(/\s+/g, '').length;
-                          let nameContent = rawName;
-                          let nameFontSize: number;
-
-                          if (compactLen > 18) {
-                            const parts = rawName.split(/\s+/);
-                            if (parts.length > 1) {
-                              const splitAt = Math.ceil(parts.length / 2);
-                              const firstLine = parts.slice(0, splitAt).join(' ');
-                              const secondLine = parts.slice(splitAt).join(' ');
-                              nameContent = `${firstLine}\n${secondLine}`;
+                          const parts = rawName.split(/\s+/);
+                          
+                          let lines: string[] = [];
+                          let currentLine = '';
+                          const maxCharsPerLine = 16; 
+                          
+                          for (const part of parts) {
+                            if (!currentLine) {
+                              currentLine = part;
+                            } else if (currentLine.length + 1 + part.length <= maxCharsPerLine) {
+                              currentLine += ' ' + part;
+                            } else {
+                              lines.push(currentLine);
+                              currentLine = part;
                             }
-                            nameFontSize = Math.round(56 * s);
-                            nameH = Math.round(140 * s);
-                          } else if (compactLen > 13) {
-                            const nameBaseSize = Math.round(88 * s);
-                            nameFontSize = Math.max(Math.round(56 * s), Math.floor(nameBaseSize * 13 / compactLen));
-                          } else {
-                            nameFontSize = Math.round(88 * s);
+                          }
+                          if (currentLine) lines.push(currentLine);
+                          
+                          // Balance only if 2 lines produced, for example if someone has a 14 char first line
+                          if (lines.length === 2 && parts.length > 2) {
+                             let bestSplit = 1;
+                             let minDiff = Infinity;
+                             for (let i = 1; i < parts.length; i++) {
+                                 const l1 = parts.slice(0, i).join(' ').length;
+                                 const l2 = parts.slice(i).join(' ').length;
+                                 const diff = Math.abs(l1 - l2);
+                                 if (l1 <= 18 && l2 <= 18 && diff < minDiff) {
+                                     minDiff = diff;
+                                     bestSplit = i;
+                                 }
+                             }
+                             if (minDiff !== Infinity) {
+                                 lines = [parts.slice(0, bestSplit).join(' '), parts.slice(bestSplit).join(' ')];
+                             }
+                          }
+
+                          let nameContent = lines.join('\n');
+                          const maxLineLen = Math.max(...lines.map(l => l.length));
+                          
+                          const nameBaseSize = Math.round(88 * s);
+                          let nameFontSize = nameBaseSize;
+                          
+                          if (maxLineLen > 12) {
+                            nameFontSize = Math.max(Math.round(44 * s), Math.floor(nameBaseSize * 12 / maxLineLen));
+                          }
+                          
+                          nameH = Math.round(100 * s);
+                          if (lines.length > 1) {
+                            nameH = Math.max(Math.round(120 * s), Math.round(lines.length * nameFontSize * 1.35));
                           }
                           const gapAfterName = Math.round(36 * s);
                           const groupY = nameY + nameH + gapAfterName;
@@ -903,9 +933,28 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                 <div className="flex items-center space-x-2">
                   {/* Show render status indicator */}
                   {order.centerVariantsStatus === 'processing' && (
-                    <span className="text-sm text-amber-600 flex items-center">
-                      <span className="animate-pulse mr-1">●</span>
-                      Rendering {order.centerVariantsDone ?? 0}/{order.centerVariantsTotal ?? '...'}
+                    <span className="text-sm text-amber-600 flex items-center space-x-2">
+                      <span className="flex items-center">
+                        <span className="animate-pulse mr-1">●</span>
+                        Rendering {order.centerVariantsDone ?? 0}/{order.centerVariantsTotal ?? '...'}
+                      </span>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-6 px-2 text-xs border-amber-200 text-amber-700 hover:bg-amber-50"
+                        title="Click to restart if rendering is stuck"
+                        onClick={async () => {
+                          try {
+                            await ordersApi.ensureRender(order.id, true);
+                            toast.success('Render job restarted');
+                            refreshOrders();
+                          } catch (e: any) {
+                            toast.error(e.message || 'Failed to restart');
+                          }
+                        }}
+                      >
+                        Restart
+                      </Button>
                     </span>
                   )}
                   {order.centerVariantsStatus === 'queued' && (

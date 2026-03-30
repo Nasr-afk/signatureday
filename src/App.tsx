@@ -128,7 +128,8 @@ const App = () => (
                 <Route path="manage-groups/group/:groupId" element={<ManageGroupsGroupMembers />} />
               </Route>
               <Route path="/ref/:referralCode" element={<ReferralRedirect />} />
-              {/* Render pages for server-side Puppeteer (no auth - token in URL) */}
+              <Route path="/ambassador/signup" element={<AmbassadorSignup />} />
+              <Route path="/ambassador/:ambassadorId" element={<AmbassadorDashboard />} />
               <Route path="/render/bootstrap/:orderId" element={<RenderBootstrap />} />
               <Route path="/render/canvas/:orderId/:variantId" element={<RenderCanvas />} />
               <Route path="/pay-member/:groupId/:memberRollNumber" element={<MemberPayment />} />

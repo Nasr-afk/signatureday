@@ -53,9 +53,9 @@ export default function AmbassadorDashboard() {
         const summaryData = await getAmbassadorSummary(ambassadorId);
         setSummary(summaryData);
         const r = await getAmbassadorRewards(ambassadorId, 1, 50);
-        setRewards(r.items);
+        setRewards(r?.items || []);
         const g = await getAmbassadorGroups(ambassadorId, 1, 50);
-        setGroups(g.items);
+        setGroups(g?.items || []);
       } catch (err: any) {
         toast.error(err?.message || 'Failed to load ambassador');
         navigate('/ambassador/signup');
@@ -141,7 +141,7 @@ export default function AmbassadorDashboard() {
   // Backend may return a default like localhost if FRONTEND_ORIGIN isn't set correctly.
   const referralUrl = `${window.location.origin}/ref/${ambassador.referralCode}`;
 
-  const activeMembersJoined = groups
+  const activeMembersJoined = (groups || [])
     .filter(g => g.status !== 'paid' && g.status !== 'Paid')
     .reduce((sum, g) => sum + (g.currentMemberCount || 0), 0);
 

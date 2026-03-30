@@ -364,11 +364,8 @@ export const verifyPaymentAndJoin = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Member with this roll number already exists' });
     }
 
-    // Determine per-member join price based on whether the group was referred by an ambassador.
-    // - With ambassador (group.ambassadorId present and not null): ₹149
-    // - Without ambassador (null, undefined, or empty): ₹189
-    const hasAmbassador = !!(group.ambassadorId && group.ambassadorId !== null && group.ambassadorId !== undefined && String(group.ambassadorId).trim() !== '');
-    const perItemTotal = hasAmbassador ? 149 : 189;
+    // Determine per-member join price based on group settings or ambassador referral.
+    const perItemTotal = getEffectivePricePerMember(group);
     
     console.log(`[Payment Verify] Group ID: ${groupId}, ambassadorId: ${JSON.stringify(group.ambassadorId)}, hasAmbassador: ${hasAmbassador}, price: ₹${perItemTotal}`);
     const perItemSubtotal = perItemTotal;
@@ -858,7 +855,7 @@ export const verifyBulkPayment = async (req, res) => {
 
         // Trigger reward and rendering background tasks
         if (group.ambassadorId) {
-          const perItemTotal = !!group.ambassadorId ? 149 : 189;
+          const perItemTotal = getEffectivePricePerMember(group);
           const orderValue = perItemTotal * group.members.length;
           upsertReward({ groupId, orderValue }).catch(e => console.error('Reward error:', e));
         }

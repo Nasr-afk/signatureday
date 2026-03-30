@@ -90,11 +90,12 @@ export const useJoinGroup = (groupId: string | undefined) => {
     const groupAmbassadorId = (group as Group | undefined)?.ambassadorId;
     // Explicitly check: only true if ambassadorId exists and is not null/undefined/empty string
     const isAmbassadorGroup = !!(groupAmbassadorId && groupAmbassadorId !== null && groupAmbassadorId !== undefined && groupAmbassadorId !== '');
-    const perItemTotal = isAmbassadorGroup ? 149 : 189;
+    const storedPrice = (group as any)?.pricePerMember;
+    const perItemTotal = (storedPrice != null && storedPrice > 0) ? storedPrice : (isAmbassadorGroup ? 149 : 189);
 
     // Debug logging
     if (group) {
-      console.log(`[JoinGroup Pricing] Group ID: ${group.id}, ambassadorId: ${JSON.stringify(groupAmbassadorId)}, type: ${typeof groupAmbassadorId}, isAmbassadorGroup: ${isAmbassadorGroup}, price: ₹${perItemTotal}`);
+      console.log(`[JoinGroup Pricing] Group ID: ${group.id}, ambassadorId: ${JSON.stringify(groupAmbassadorId)}, pricePerMember: ${storedPrice}, isAmbassadorGroup: ${isAmbassadorGroup}, final price: ₹${perItemTotal}`);
     }
 
     return {

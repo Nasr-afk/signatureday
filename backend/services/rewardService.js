@@ -1,8 +1,15 @@
 import AmbassadorReward from '../models/ambassadorRewardModel.js';
 import Group from '../models/groupModel.js';
 
-const JOIN_FEE = parseInt(process.env.JOIN_FEE || '200', 10);
-const AMBASSADOR_SHARE = parseFloat(process.env.AMBASSADOR_SHARE || '0.10');
+const JOIN_FEE = parseInt(process.env.JOIN_FEE || '189', 10);
+const AMBASSADOR_SHARE = parseFloat(process.env.AMBASSADOR_SHARE || '0.16');
+
+function getEffectivePricePerMember(group) {
+  const stored = group.pricePerMember;
+  if (stored != null && stored > 0) return stored;
+  const hasAmbassador = !!(group.ambassadorId != null && group.ambassadorId !== '' && String(group.ambassadorId).trim() !== '');
+  return hasAmbassador ? 149 : 189;
+}
 
 /**
  * Calculate reward amount based on member count
@@ -34,9 +41,10 @@ export const upsertReward = async ({ groupId, orderValue = null }) => {
     throw new Error('Group is not attributed to an ambassador');
   }
 
-  // Use authoritative member count from group
+  // Use authoritative member count and dynamic price from group
   const memberCount = group.members.length;
-  const rewardAmount = calculateReward(memberCount);
+  const fee = getEffectivePricePerMember(group);
+  const rewardAmount = calculateReward(memberCount, fee);
 
   // Upsert with unique constraint on (ambassadorId, groupId)
   const reward = await AmbassadorReward.findOneAndUpdate(

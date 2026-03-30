@@ -196,28 +196,20 @@ const Checkout = () => {
   const [shippingCharge, setShippingCharge] = useState<number | null>(null);
   const [codAvailable, setCodAvailable] = useState(false);
 
-  // Pricing breakdown based on whether group has ambassador referral
-  // With ambassador (₹149): T-shirt ₹112, Print ₹30, GST ₹7 (5% of ₹30)
-  // Without ambassador (₹189): T-shirt ₹140, Print ₹40, GST ₹9 (5% of ₹40)
+  // With ambassador (₹129): T-shirt ₹95, Print ₹28, GST ₹6 (5% of ₹123)
+  // Without ambassador (₹149): T-shirt ₹110, Print ₹32, GST ₹7 (5% of ₹142)
   const hasAmbassador = !!(group?.ambassadorId && group.ambassadorId !== null && group.ambassadorId !== undefined && String(group.ambassadorId).trim() !== '');
   
-  // Pricing breakdown based on group's pricePerMember or ambassador referral
-  const perItemTotal = group?.pricePerMember || (hasAmbassador ? 149 : 189);
-  
-  // Calculate breakdown for UI display (proportional to total)
-  // Standard prices: 149 (112+30+7) or 189 (140+40+9)
-  const isStandardAmbassador = perItemTotal === 149;
-  const isStandardDirect = perItemTotal === 189;
-  
-  const tshirtPrice = isStandardAmbassador ? 112 : (isStandardDirect ? 140 : Math.round(perItemTotal * 0.75));
-  const printPrice = isStandardAmbassador ? 30 : (isStandardDirect ? 40 : Math.round(perItemTotal * 0.20));
+  const tshirtPrice = hasAmbassador ? 95 : 110;
+  const printPrice = hasAmbassador ? 28 : 32;
   const gstRate = 0.05; // 5% GST on print cost only
-  const perItemGst = perItemTotal - (tshirtPrice + printPrice); // Remainder is GST
+  const perItemGst = hasAmbassador ? 6 : 7; // GST: ₹6 (with ambassador) or ₹7 (without ambassador)
+  const perItemTotal = hasAmbassador ? 129 : 149; // Total per member
   
   // Calculate totals
   const itemSubtotal = (tshirtPrice + printPrice) * quantity; // Subtotal for all items
   const itemGst = perItemGst * quantity; // Total GST for all items
-  const alreadyPaidAmount = perItemTotal * quantity; // Total already paid when joining (₹149/₹189 × members)
+  const alreadyPaidAmount = perItemTotal * quantity; // Total already paid when joining (₹129/₹149 × members)
   
   const shipping = 150; // Hardcoded shipping to ₹150
   const shippingGst = parseFloat((shipping * gstRate).toFixed(2)); // GST (5%) calculated on shipping = ₹7.50

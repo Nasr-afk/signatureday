@@ -57,10 +57,10 @@ export const createGroup = async (req, res) => {
     }
 
     // Apply referral-based pricing:
-    // - If user has referredBy OR we resolved an ambassador from referral → ₹149
-    // - Otherwise → ₹189
+    // - If user has referredBy OR we resolved an ambassador from referral → ₹129
+    // - Otherwise → ₹149
     const hasReferral = !!(currentUser?.referredBy || ambassadorId);
-    const pricePerMember = hasReferral ? 149 : 189;
+    const pricePerMember = hasReferral ? 129 : 149;
 
     const group = await Group.create({
       name,
@@ -277,8 +277,8 @@ export const getGroupById = async (req, res) => {
       // Do not truncate photos; return full data for proper rendering/face detection
       const compressedMembers = group.members;
 
-      // Effective price: use stored pricePerMember, or derive from ambassador (149 vs 189)
-      const pricePerMember = group.pricePerMember ?? (group.ambassadorId ? 149 : 189);
+      // Effective price: use stored pricePerMember, or derive from ambassador (129 vs 149)
+      const pricePerMember = group.pricePerMember ?? (group.ambassadorId ? 129 : 149);
 
       res.json({
         id: group._id,

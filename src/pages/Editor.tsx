@@ -337,8 +337,8 @@ const Editor = () => {
                 description: `Signature Day Member - ${m.name}`,
                 hsn: '6109',
                 quantity: 1,
-                unitPrice: !!group.ambassadorId ? 119 : 149,
-                printPrice: !!group.ambassadorId ? 30 : 40,
+                unitPrice: !!group.ambassadorId ? 95 : 110,
+                printPrice: !!group.ambassadorId ? 28 : 32,
                 taxRate: 0,
               }))
             );
@@ -541,10 +541,10 @@ const Editor = () => {
     try {
       // Calculate pricing breakdown
       const hasAmbassador = !!(group.ambassadorId && group.ambassadorId !== null && group.ambassadorId !== undefined && String(group.ambassadorId).trim() !== '');
-      const tshirtPrice = hasAmbassador ? 119 : 149;
-      const printPrice = hasAmbassador ? 30 : 40;
+      const tshirtPrice = hasAmbassador ? 95 : 110;
+      const printPrice = hasAmbassador ? 28 : 32;
       const gstRate = 0;
-      const perItemTotal = hasAmbassador ? 149 : 189;
+      const perItemTotal = hasAmbassador ? 129 : 149;
       const quantity = group.members.length;
 
       const itemsTotal = perItemTotal * quantity;

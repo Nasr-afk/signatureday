@@ -24,7 +24,7 @@ export const InvoiceLayout: React.FC<InvoiceLayoutProps> = ({ order }) => {
     const invoiceNumber = `INV-${order.id.slice(-8).toUpperCase()}-${format(invoiceDate, 'yyyyMMdd')}`;
 
     // Calculate totals
-    const ITEM_PRICE = order.pricePerMember || 189;
+    const ITEM_PRICE = order.pricePerMember || 129;
     const subtotal = order.members.length * ITEM_PRICE;
     const shipping = 0; // Default shipping fee if not in order
     const tax = 0;

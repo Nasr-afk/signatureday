@@ -196,20 +196,20 @@ const Checkout = () => {
   const [shippingCharge, setShippingCharge] = useState<number | null>(null);
   const [codAvailable, setCodAvailable] = useState(false);
 
-  // With ambassador (₹129): T-shirt ₹95, Print ₹28, GST ₹6 (5% of ₹123)
-  // Without ambassador (₹149): T-shirt ₹110, Print ₹32, GST ₹7 (5% of ₹142)
+  // With ambassador (₹149): T-shirt ₹110, Print ₹32, GST ₹7 (5% of ₹142)
+  // Without ambassador (₹129): T-shirt ₹95, Print ₹28, GST ₹6 (5% of ₹123)
   const hasAmbassador = !!(group?.ambassadorId && group.ambassadorId !== null && group.ambassadorId !== undefined && String(group.ambassadorId).trim() !== '');
   
-  const tshirtPrice = hasAmbassador ? 95 : 110;
-  const printPrice = hasAmbassador ? 28 : 32;
+  const tshirtPrice = hasAmbassador ? 110 : 95;
+  const printPrice = hasAmbassador ? 32 : 28;
   const gstRate = 0.05; // 5% GST on print cost only
-  const perItemGst = hasAmbassador ? 6 : 7; // GST: ₹6 (with ambassador) or ₹7 (without ambassador)
-  const perItemTotal = hasAmbassador ? 129 : 149; // Total per member
+  const perItemGst = hasAmbassador ? 7 : 6; // GST: ₹7 (with ambassador) or ₹6 (without ambassador)
+  const perItemTotal = hasAmbassador ? 149 : 129; // Total per member
   
   // Calculate totals
   const itemSubtotal = (tshirtPrice + printPrice) * quantity; // Subtotal for all items
   const itemGst = perItemGst * quantity; // Total GST for all items
-  const alreadyPaidAmount = perItemTotal * quantity; // Total already paid when joining (₹129/₹149 × members)
+  const alreadyPaidAmount = perItemTotal * quantity; // Total already paid when joining (₹149/₹129 × members)
   
   const shipping = 150; // Hardcoded shipping to ₹150
   const shippingGst = parseFloat((shipping * gstRate).toFixed(2)); // GST (5%) calculated on shipping = ₹7.50

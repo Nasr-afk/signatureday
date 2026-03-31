@@ -40,7 +40,7 @@ export const getAdminStats = async (req, res) => {
     const paidMembersCount = allPaidOrders.reduce((sum, o) => sum + (o.members?.length || 0), 0);
     const totalRevenue = allPaidOrders.reduce((sum, o) => {
       const count = Array.isArray(o.members) ? o.members.length : 0;
-      const price = o.groupId?.pricePerMember || 189;
+      const price = o.groupId?.pricePerMember || 129;
       return sum + (count * price);
     }, 0);
 
@@ -71,8 +71,8 @@ export const getAdminStats = async (req, res) => {
     const paidLast7 = allPaidOrders.filter(o => o.createdAt >= start7 && o.createdAt < now);
     const paidPrev7 = allPaidOrders.filter(o => o.createdAt >= start14 && o.createdAt < start7);
 
-    const revenueLast7 = paidLast7.reduce((s, o) => s + (o.members?.length || 0) * (o.groupId?.pricePerMember || 189), 0);
-    const revenuePrev7 = paidPrev7.reduce((s, o) => s + (o.members?.length || 0) * (o.groupId?.pricePerMember || 189), 0);
+    const revenueLast7 = paidLast7.reduce((s, o) => s + (o.members?.length || 0) * (o.groupId?.pricePerMember || 129), 0);
+    const revenuePrev7 = paidPrev7.reduce((s, o) => s + (o.members?.length || 0) * (o.groupId?.pricePerMember || 129), 0);
 
     const percentChangeRevenue = revenuePrev7 === 0 ? (revenueLast7 > 0 ? 100 : 0) : ((revenueLast7 - revenuePrev7) / revenuePrev7) * 100;
 
@@ -114,7 +114,7 @@ export const getAdminStats = async (req, res) => {
       const dayItems = paidRecent.filter(o => o.createdAt >= day && o.createdAt < dayEnd);
       const ordersCount = dayItems.length;
       const membersCount = dayItems.reduce((s, o) => s + (o.members?.length || 0), 0);
-      const revenue = dayItems.reduce((s, o) => s + (o.members?.length || 0) * (o.groupId?.pricePerMember || 189), 0);
+      const revenue = dayItems.reduce((s, o) => s + (o.members?.length || 0) * (o.groupId?.pricePerMember || 129), 0);
       
       return {
         date: day.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
@@ -135,7 +135,7 @@ export const getAdminStats = async (req, res) => {
       orderId: o.clientOrderId || String(o._id),
       customerName: o.shipping?.name || '—',
       membersCount: Array.isArray(o.members) ? o.members.length : 0,
-      totalAmount: (Array.isArray(o.members) ? o.members.length : 0) * (o.groupId?.pricePerMember || 189),
+      totalAmount: (Array.isArray(o.members) ? o.members.length : 0) * (o.groupId?.pricePerMember || 129),
       status: o.status,
       paymentStatus: o.paid ? 'paid' : 'pending',
       createdAt: o.createdAt
@@ -332,7 +332,7 @@ export const getDashboardStats = async (req, res) => {
 
     const totalRevenue = allPaidOrders.reduce((sum, o) => {
       const count = Array.isArray(o.members) ? o.members.length : 0;
-      const price = o.groupId?.pricePerMember || 189;
+      const price = o.groupId?.pricePerMember || 129;
       return sum + (count * price);
     }, 0);
 
@@ -356,9 +356,9 @@ export const getDashboardStats = async (req, res) => {
 
     // Revenue trend
     const revThis = allPaidOrders.filter(o => o.createdAt >= startRange && o.createdAt < now)
-      .reduce((s, o) => s + (o.members?.length || 0) * (o.groupId?.pricePerMember || 189), 0);
+      .reduce((s, o) => s + (o.members?.length || 0) * (o.groupId?.pricePerMember || 129), 0);
     const revPrev = allPaidOrders.filter(o => o.createdAt >= startPrevRange && o.createdAt < startRange)
-      .reduce((s, o) => s + (o.members?.length || 0) * (o.groupId?.pricePerMember || 189), 0);
+      .reduce((s, o) => s + (o.members?.length || 0) * (o.groupId?.pricePerMember || 129), 0);
     const totalRevenueTrend = revPrev === 0 ? (revThis > 0 ? 100 : 0) : Math.round(((revThis - revPrev) / revPrev) * 100);
 
     // Customer trend

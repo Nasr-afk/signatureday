@@ -22,12 +22,12 @@ const getRazorpayInstance = () => {
   return new Razorpay({ key_id: keyId, key_secret: keySecret });
 };
 
-/** Effective price per member: use stored value or derive from ambassador (₹149 vs ₹189). */
+/** Effective price per member: use stored value or derive from ambassador (₹149 vs ₹129). */
 function getEffectivePricePerMember(group) {
   const stored = group.pricePerMember;
   if (stored != null && stored > 0) return stored;
   const hasAmbassador = !!(group.ambassadorId != null && group.ambassadorId !== '' && String(group.ambassadorId).trim() !== '');
-  return hasAmbassador ? 149 : 189;
+  return hasAmbassador ? 149 : 129;
 }
 
 /**

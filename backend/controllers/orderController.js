@@ -137,7 +137,7 @@ export const getOrders = async (req, res) => {
       const groupName = g?.name ?? undefined;
       const layoutMode = g?.layoutMode ?? 'square'; // Default to square if group missing
       const gridTemplate = g?.gridTemplate ?? o.gridTemplate ?? 'square';
-      const pricePerMember = g?.pricePerMember ?? 189;
+      const pricePerMember = g?.pricePerMember ?? 129;
       const groupIdStr = g ? (typeof g === 'object' && g._id ? String(g._id) : String(g)) : undefined;
       const oid = o.clientOrderId || String(o._id);
       const rs = renderMap[oid];
@@ -210,7 +210,7 @@ export const getOrderById = async (req, res) => {
     const groupName = g?.name ?? undefined;
     const layoutMode = g?.layoutMode ?? 'square';
     const gridTemplate = g?.gridTemplate ?? order.gridTemplate ?? 'square';
-    const pricePerMember = g?.pricePerMember ?? 189;
+    const pricePerMember = g?.pricePerMember ?? 129;
     const groupIdStr = g ? (typeof g === 'object' && g._id ? String(g._id) : String(g)) : undefined;
     return res.json({
       ...order,
@@ -625,7 +625,7 @@ export const createOrderDirect = async (req, res) => {
         if (group && group.ambassadorId) {
           // Calculate order value from group's price or fallback
           const memberCount = group.members?.length || 0;
-          const perItemTotal = group.pricePerMember || (group.ambassadorId ? 149 : 189);
+          const perItemTotal = group.pricePerMember || (group.ambassadorId ? 149 : 129);
           const orderValue = perItemTotal * memberCount;
 
           await upsertReward({ groupId, orderValue });

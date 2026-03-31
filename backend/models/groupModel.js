@@ -100,7 +100,7 @@ const groupSchema = new mongoose.Schema(
     },
     pricePerMember: {
       type: Number,
-      default: 189
+      default: 129
     },
     shareLink: {
       type: String,

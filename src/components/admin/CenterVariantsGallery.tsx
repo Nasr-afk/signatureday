@@ -6,6 +6,9 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { GridVariant } from '@/utils/gridVariantGenerator';
+import { Order } from '@/types/admin';
+import { SquareVariantLivePreview } from './SquareVariantLivePreview';
+import { renderSquareVariantPreviewToDataUrl } from './renderSquareVariantPreview';
 import { toast } from 'sonner';
 
 const PLACEHOLDER_IMAGE_URL =
@@ -51,6 +54,7 @@ function cloudinarySecondAttempt(url?: string): string | undefined {
 }
 
 interface CenterVariantsGalleryProps {
+  order?: Order;
   variants: GridVariant[];
   renderedImages: Record<string, string>;
   onDownloadSelected: (variantIds: string[]) => void;
@@ -59,6 +63,7 @@ interface CenterVariantsGalleryProps {
 }
 
 export const CenterVariantsGallery: React.FC<CenterVariantsGalleryProps> = ({
+  order,
   variants,
   renderedImages,
   onDownloadSelected,
@@ -67,6 +72,7 @@ export const CenterVariantsGallery: React.FC<CenterVariantsGalleryProps> = ({
 }) => {
   const [selectedVariants, setSelectedVariants] = useState<string[]>([]);
   const [previewVariant, setPreviewVariant] = useState<GridVariant | null>(null);
+  const useLiveSquarePreview = Boolean(order && order.gridTemplate === 'square' && order.members.length <= 23);
 
   const handleSelectAll = () => {
     if (selectedVariants.length === variants.length) {
@@ -85,14 +91,18 @@ export const CenterVariantsGallery: React.FC<CenterVariantsGalleryProps> = ({
   };
 
   const handleDownloadSingle = async (variantId: string) => {
-    const imageData = renderedImages[variantId];
+    const variant = variants.find(v => v.id === variantId);
+    if (!variant) return;
+
+    const useLiveSquareDownload = Boolean(order && order.gridTemplate === 'square' && order.members.length <= 23);
+    const imageData = useLiveSquareDownload && order
+      ? await renderSquareVariantPreviewToDataUrl(order, variant)
+      : renderedImages[variantId];
+
     if (!imageData) {
       toast.error('Image not ready for download');
       return;
     }
-
-    const variant = variants.find(v => v.id === variantId);
-    if (!variant) return;
 
     const baseFilename = `grid-variant-${variant.centerMember.name.replace(/\s+/g, '-').toLowerCase()}`;
 
@@ -249,7 +259,17 @@ export const CenterVariantsGallery: React.FC<CenterVariantsGalleryProps> = ({
             <Card key={variant.id} className={`relative overflow-hidden transition-all ${isSelected ? 'ring-2 ring-primary' : ''}`}>
               <CardContent className="p-2">
                 <div className="aspect-[21/27.5] relative bg-white rounded">
-                  {imageData ? (
+                  {useLiveSquarePreview && order ? (
+                    <div className="w-full h-full overflow-hidden rounded bg-white flex items-center justify-center">
+                      <div className="scale-[0.62] origin-center">
+                        <SquareVariantLivePreview
+                          order={order}
+                          variant={variant}
+                          size="large"
+                        />
+                      </div>
+                    </div>
+                  ) : imageData ? (
                     <img
                       src={safeImageData}
                       data-raw-src={imageData}

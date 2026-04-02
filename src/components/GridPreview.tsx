@@ -4,6 +4,7 @@ import { HexagonalGrid } from "./grids/HexagonalGrid";
 import { SquareGrid } from "./grids/SquareGrid";
 import { GridProvider } from "./square/context/GridContext";
 import { HexagonSvgGrid } from "./HexagonSvgGrid";
+import { buildMemberCropPreviewUrl, renderMemberCropDataUrl } from "@/lib/memberImageCrop";
 
 interface GridPreviewProps {
   template: GridTemplate;
@@ -90,14 +91,13 @@ export const GridPreview: React.FC<GridPreviewProps> = ({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [processedActiveMember, setProcessedActiveMember] = useState<Member | null>(null);
   const [processedMembers, setProcessedMembers] = useState<Member[]>([]);
-  // In-memory cache for processed photos to avoid re-running face-api on identical inputs
   const cacheRef = React.useRef<Map<string, string>>(new Map());
 
   const makeKey = (m: Member) => {
     const id = (m as any).id || (m as any)._id || m.name || 'unknown';
     const p = m.photo || '';
-    // Use a short signature to keep keys compact but stable
-    return `${id}:${p.length}:${p.slice(0, 64)}`;
+    const crop = (m as any).crop ? JSON.stringify((m as any).crop) : '';
+    return `${id}:${p.length}:${p.slice(0, 64)}:${crop}`;
   };
 
   // Map of all TSX components in this folder
@@ -132,6 +132,31 @@ export const GridPreview: React.FC<GridPreviewProps> = ({
       }
 
       try {
+        if ((activeMember as any).crop && activeMember.photo) {
+          const cacheKey = makeKey(activeMember);
+          const cached = cacheRef.current.get(cacheKey);
+          if (cached) {
+            setProcessedActiveMember({ ...activeMember, photo: cached });
+            return;
+          }
+          const croppedPhoto = activeMember.photo.startsWith('blob:') || activeMember.photo.startsWith('data:')
+            ? await renderMemberCropDataUrl({
+              src: activeMember.photo,
+              crop: (activeMember as any).crop,
+              width: targetPx,
+              height: targetPx,
+            })
+            : buildMemberCropPreviewUrl({
+              src: activeMember.photo,
+              crop: (activeMember as any).crop,
+              width: targetPx,
+              height: targetPx,
+            });
+          cacheRef.current.set(cacheKey, croppedPhoto);
+          setProcessedActiveMember({ ...activeMember, photo: croppedPhoto });
+          return;
+        }
+
         // If Cloudinary URL, use server-side subject-aware crop with member's zoom level
         if (!activeMember.photo.startsWith('data:') && isCloudinaryUrl(activeMember.photo)) {
           const memberZoom = (activeMember as any).zoomLevel;
@@ -170,6 +195,31 @@ export const GridPreview: React.FC<GridPreviewProps> = ({
         }
 
         try {
+          if ((member as any).crop && member.photo) {
+            const cacheKey = makeKey(member);
+            const cached = cacheRef.current.get(cacheKey);
+            if (cached) {
+              processed.push({ ...member, photo: cached });
+              continue;
+            }
+            const croppedPhoto = member.photo.startsWith('blob:') || member.photo.startsWith('data:')
+              ? await renderMemberCropDataUrl({
+                src: member.photo,
+                crop: (member as any).crop,
+                width: targetPx,
+                height: targetPx,
+              })
+              : buildMemberCropPreviewUrl({
+                src: member.photo,
+                crop: (member as any).crop,
+                width: targetPx,
+                height: targetPx,
+              });
+            cacheRef.current.set(cacheKey, croppedPhoto);
+            processed.push({ ...member, photo: croppedPhoto });
+            continue;
+          }
+
           // If Cloudinary URL, use server-side subject-aware crop with member's zoom level
           if (!member.photo.startsWith('data:') && isCloudinaryUrl(member.photo)) {
             const memberZoom = (member as any).zoomLevel;

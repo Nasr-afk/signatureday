@@ -16,6 +16,7 @@ import { generateGridVariants } from '../utils/gridVariantGenerator.js';
 import { getLayoutForMemberCount, calculateCellPositions } from '../utils/templateLayouts.js';
 import { renderHexVariant, getHexCanvasConfig, getHexCellDimensions } from './hexRenderService.js';
 import fetch from 'node-fetch';
+import { cropBufferToTarget } from '../utils/memberImageCrop.js';
 
 // Configuration
 const MAX_CONCURRENT_FETCHES = 15;
@@ -68,17 +69,22 @@ const applyFaceCropTransformation = (url, targetWidth, targetHeight, zoomLevel =
  * Fetch image from URL or data URL, return as Sharp buffer
  * Applies face-crop transformation for Cloudinary URLs
  */
-const fetchImageBuffer = async (url, targetWidth = 400, targetHeight = 500, zoomLevel = 0.4, timeout = IMAGE_FETCH_TIMEOUT_MS) => {
+const fetchImageBuffer = async (member, targetWidth = 400, targetHeight = 500, timeout = IMAGE_FETCH_TIMEOUT_MS) => {
+  const url = member?.photo;
   if (!url) return null;
 
   try {
     if (url.startsWith('data:')) {
       const matches = url.match(/^data:image\/\w+;base64,(.+)$/);
       if (!matches) return null;
-      return Buffer.from(matches[1], 'base64');
+      const baseBuffer = Buffer.from(matches[1], 'base64');
+      return member?.crop ? cropBufferToTarget(baseBuffer, targetWidth, targetHeight, member.crop) : baseBuffer;
     }
 
-    const transformedUrl = applyFaceCropTransformation(url, targetWidth, targetHeight, zoomLevel);
+    const useCropPipeline = !!member?.crop;
+    const transformedUrl = useCropPipeline
+      ? url
+      : applyFaceCropTransformation(url, targetWidth, targetHeight, member?.zoomLevel);
 
     // Handle HTTP URLs
     const controller = new AbortController();
@@ -99,7 +105,10 @@ const fetchImageBuffer = async (url, targetWidth = 400, targetHeight = 500, zoom
     }
 
     const arrayBuffer = await response.arrayBuffer();
-    return Buffer.from(arrayBuffer);
+    const baseBuffer = Buffer.from(arrayBuffer);
+    return useCropPipeline
+      ? cropBufferToTarget(baseBuffer, targetWidth, targetHeight, member.crop)
+      : baseBuffer;
   } catch (error) {
     if (error.name === 'AbortError') {
       console.warn(`[SharpRender] Image fetch timeout: ${url.substring(0, 50)}`);
@@ -159,9 +168,7 @@ const fetchImagesWithRateLimit = async (members, cellWidth, cellHeight, maxConcu
 
     const member = queue.shift();
     const memberId = member.id || member.memberRollNumber || `member-${members.indexOf(member)}`;
-    const zoomLevel = typeof member.zoomLevel === 'number' ? member.zoomLevel : 0.4;
-
-    const buffer = await fetchImageBuffer(member.photo, cellWidth, cellHeight, zoomLevel);
+    const buffer = await fetchImageBuffer(member, cellWidth, cellHeight);
     results.set(memberId, buffer);
 
     // Process next in queue
@@ -356,45 +363,55 @@ const processRenderJob = async (orderId, order, statusId) => {
   try {
     await OrderRenderStatus.findByIdAndUpdate(statusId, { status: 'processing' });
 
-    // Ensure zoomLevel is populated on order members.
-    // For older orders that predate zoomLevel on Order.members,
-    // fall back to the corresponding Group.members[].zoomLevel when available.
+    // Ensure legacy zoomLevel and new crop metadata are populated on order members.
     if (order.groupId && Array.isArray(order.members) && order.members.length > 0) {
       try {
         const group = await Group.findById(order.groupId).lean();
         if (group && Array.isArray(group.members) && group.members.length > 0) {
           const rollToZoom = new Map();
           const idToZoom = new Map();
+          const rollToCrop = new Map();
+          const idToCrop = new Map();
           for (const gm of group.members) {
             const z = typeof gm.zoomLevel === 'number' ? gm.zoomLevel : undefined;
-            if (z == null) continue;
-            if (gm.memberRollNumber) {
+            if (z != null && gm.memberRollNumber) {
               rollToZoom.set(String(gm.memberRollNumber), z);
             }
             const keyId = gm.id || gm._id || gm.memberRollNumber;
-            if (keyId) {
+            if (z != null && keyId) {
               idToZoom.set(String(keyId), z);
+            }
+            if (gm.crop && gm.memberRollNumber) {
+              rollToCrop.set(String(gm.memberRollNumber), gm.crop);
+            }
+            if (gm.crop && keyId) {
+              idToCrop.set(String(keyId), gm.crop);
             }
           }
 
-          if (rollToZoom.size > 0 || idToZoom.size > 0) {
+          if (rollToZoom.size > 0 || idToZoom.size > 0 || rollToCrop.size > 0 || idToCrop.size > 0) {
             order.members = order.members.map((m) => {
-              if (typeof m.zoomLevel === 'number') {
-                return m;
-              }
               const rollKey = m.memberRollNumber ? String(m.memberRollNumber) : undefined;
               const idKey = m.id ? String(m.id) : undefined;
               const fromRoll = rollKey ? rollToZoom.get(rollKey) : undefined;
               const fromId = idKey ? idToZoom.get(idKey) : undefined;
+              const cropFromRoll = rollKey ? rollToCrop.get(rollKey) : undefined;
+              const cropFromId = idKey ? idToCrop.get(idKey) : undefined;
               const zoomLevel = typeof fromRoll === 'number'
                 ? fromRoll
-                : (typeof fromId === 'number' ? fromId : 0.4);
-              return { ...m, zoomLevel };
+                : (typeof fromId === 'number' ? fromId : (typeof m.zoomLevel === 'number' ? m.zoomLevel : 0.4));
+              const crop = m.crop || cropFromRoll || cropFromId;
+              return {
+                ...m,
+                zoomLevel,
+                crop,
+                cropVersion: crop ? (m.cropVersion || 1) : m.cropVersion || null,
+              };
             });
           }
         }
       } catch (zoomErr) {
-        console.warn('[SharpRender] Failed to backfill zoomLevel from group:', zoomErr.message);
+        console.warn('[SharpRender] Failed to backfill member crop data from group:', zoomErr.message);
       }
     }
 

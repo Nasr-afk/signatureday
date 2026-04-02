@@ -8,6 +8,12 @@ export type GridTemplate = 'square' | 'hexagonal' | 'any';
 /** Leader-controlled layout mode: locked Square, locked Hexagon, or members vote. */
 export type LayoutMode = 'square' | 'hexagonal' | 'voting';
 
+export interface MemberCrop {
+  x: number;
+  y: number;
+  scale: number;
+}
+
 export interface Member {
   id: string;
   name: string;
@@ -19,6 +25,8 @@ export interface Member {
   size?: 's' | 'm' | 'l' | 'xl' | 'xxl';
   phone?: string;
   zoomLevel?: number;
+  crop?: MemberCrop;
+  cropVersion?: number | null;
   paidDeposit?: boolean;
 }
 

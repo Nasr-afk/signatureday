@@ -1,5 +1,6 @@
 import express from 'express';
 import { check } from 'express-validator';
+import multer from 'multer';
 import {
   createGroup,
   getGroups,
@@ -7,6 +8,8 @@ import {
   getGroupMembers,
   joinGroup,
   joinGroupPaid,
+  previewMemberPhoto,
+  uploadMemberPhoto,
   updateGroupTemplate,
   updateGroup,
   deleteGroup
@@ -14,6 +17,12 @@ import {
 import { protect, isLeader } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 8 * 1024 * 1024
+  }
+});
 
 // Group creation validation
 const createGroupValidation = [
@@ -34,8 +43,10 @@ const joinGroupValidation = [
 // Protected routes that require authentication
 router.post('/', protect, createGroupValidation, createGroup);
 router.get('/', protect, isLeader, getGroups);
+router.get('/preview-image', previewMemberPhoto);
 router.get('/:id', getGroupById); // Public for sharing
 router.get('/:id/members', getGroupMembers); // Get paginated members
+router.post('/:id/member-photo', upload.single('photo'), uploadMemberPhoto);
 router.post('/:id/join', joinGroupValidation, joinGroup);
 router.post('/:id/join-paid', protect, joinGroupPaid);
 // Make template update accessible without auth for better performance

@@ -1,13 +1,13 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useCollage, GridTemplate, Group } from '@/context/CollageContext';
+import { useCollage, GridTemplate, Group, MemberCrop } from '@/context/CollageContext';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from 'sonner';
 import { debounce } from 'lodash';
-import { uploadToCloudinary } from '@/lib/cloudinary';
 import { groupApi } from '@/lib/api';
 import { calculatePricing } from '@/lib/pricing';
 import { generateInvoicePdfBase64 } from '@/lib/invoice';
+import { DEFAULT_MEMBER_CROP } from '@/lib/memberImageCrop';
 
 interface MemberData {
   name: string;
@@ -17,6 +17,8 @@ interface MemberData {
   vote: GridTemplate;
   size: undefined | 's' | 'm' | 'l' | 'xl' | 'xxl';
   zoomLevel: number;
+  crop: MemberCrop;
+  cropVersion: number;
 }
 
 interface Errors {
@@ -58,7 +60,9 @@ export const useJoinGroup = (groupId: string | undefined) => {
     photo: '',
     vote: 'square',
     size: undefined,
-    zoomLevel: 0.4
+    zoomLevel: 0.4,
+    crop: DEFAULT_MEMBER_CROP,
+    cropVersion: 1
   });
 
   const [errors, setErrors] = useState<Errors>({
@@ -78,6 +82,7 @@ export const useJoinGroup = (groupId: string | undefined) => {
   const [submitPhotoUrl, setSubmitPhotoUrl] = useState<string>('');
   const lastObjectUrlRef = useRef<string | null>(null);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState<boolean>(false);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
 
   const [phoneInput, setPhoneInput] = useState<string>('');
   const [verifiedPhone, setVerifiedPhone] = useState<string | null>(null);
@@ -169,26 +174,9 @@ export const useJoinGroup = (groupId: string | undefined) => {
       URL.revokeObjectURL(lastObjectUrlRef.current);
     }
     lastObjectUrlRef.current = objectUrl;
-    setMemberData((prev) => ({ ...prev, photo: objectUrl }));
-
-    const uploadToast = toast.loading('Uploading photo...');
-    setIsUploadingPhoto(true);
-    try {
-      const result = await uploadToCloudinary(file, 'groups');
-      setSubmitPhotoUrl(result.secure_url);
-      setMemberData((prev) => ({ ...prev, photo: result.secure_url }));
-      if (lastObjectUrlRef.current) {
-        URL.revokeObjectURL(lastObjectUrlRef.current);
-        lastObjectUrlRef.current = null;
-      }
-      toast.success('Upload complete', { id: uploadToast });
-    } catch (error) {
-      console.error('[JoinGroup] Cloudinary upload failed', error);
-      toast.error('Photo upload failed. You can still submit, but it may be slower.', { id: uploadToast });
-      setSubmitPhotoUrl('');
-    } finally {
-      setIsUploadingPhoto(false);
-    }
+    setPhotoFile(file);
+    setSubmitPhotoUrl('');
+    setMemberData((prev) => ({ ...prev, photo: objectUrl, crop: DEFAULT_MEMBER_CROP, cropVersion: 1 }));
   }, []);
 
   const handlePhoneInput = useCallback((raw: string) => {
@@ -226,12 +214,34 @@ export const useJoinGroup = (groupId: string | undefined) => {
 
     try {
       const activeGroup = group;
+      let uploadedPhotoUrl = submitPhotoUrl || memberData.photo;
+
+      if (!submitPhotoUrl && photoFile) {
+        const uploadToast = toast.loading('Uploading photo...');
+        setIsUploadingPhoto(true);
+        try {
+          const uploadResult = await groupApi.uploadMemberPhoto(groupId, photoFile);
+          uploadedPhotoUrl = uploadResult.url;
+          setSubmitPhotoUrl(uploadResult.url);
+          toast.success('Photo uploaded', { id: uploadToast });
+        } catch (uploadError) {
+          console.error('[JoinGroup] Photo upload failed', uploadError);
+          toast.error(uploadError instanceof Error ? uploadError.message : 'Photo upload failed.', { id: uploadToast });
+          setIsSubmitting(false);
+          setIsUploadingPhoto(false);
+          return;
+        } finally {
+          setIsUploadingPhoto(false);
+        }
+      }
       
       await groupApi.joinGroup(groupId, {
         ...memberData,
-        photo: submitPhotoUrl || memberData.photo,
+        photo: uploadedPhotoUrl,
         phone: verifiedPhone,
-        zoomLevel: memberData.zoomLevel
+        zoomLevel: memberData.zoomLevel,
+        crop: memberData.crop,
+        cropVersion: memberData.cropVersion
       });
 
       await getGroup(groupId, true);
@@ -265,7 +275,7 @@ export const useJoinGroup = (groupId: string | undefined) => {
       toast.error(error instanceof Error ? error.message : 'Failed to join group.');
       setIsSubmitting(false);
     }
-  }, [groupId, memberData, validateForm, verifiedPhone, isPhoneVerified, group, joinPricing.total, submitPhotoUrl, getGroup, updateUser, navigate, user]);
+  }, [groupId, memberData, validateForm, verifiedPhone, isPhoneVerified, group, joinPricing.total, submitPhotoUrl, getGroup, updateUser, navigate, user, photoFile]);
 
   useEffect(() => {
     if (!formTouched) return;
@@ -361,6 +371,7 @@ export const useJoinGroup = (groupId: string | undefined) => {
     handleSubmit,
     submitPhotoUrl,
     isUploadingPhoto,
+    photoFile,
     phone: phoneInput,
     setPhone: handlePhoneInput,
     isPhoneVerified,

@@ -6,6 +6,8 @@ import mongoose from 'mongoose';
 import compression from 'compression';
 import passport from 'passport';
 import cookieParser from 'cookie-parser';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
 // Routes
 import userRoutes from './routes/userRoutes.js';
@@ -27,6 +29,9 @@ import User from './models/userModel.js';
 
 // Load environment variables
 dotenv.config();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const app = express();
 const PORT = process.env.PORT || 4000; // Changed to 4000 to avoid conflict
@@ -65,6 +70,9 @@ app.use(cookieParser());
 
 // Add compression to reduce payload sizes
 app.use(compression());
+
+// Serve local upload fallback files during development/testing.
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Add timeout handling
 app.use((req, res, next) => {

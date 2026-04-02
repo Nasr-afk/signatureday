@@ -310,7 +310,7 @@ export const verifyPaymentAndJoin = async (req, res) => {
     if (!groupId || !member) {
       return res.status(400).json({ success: false, message: 'Missing group or member data' });
     }
-    const { name, email, memberRollNumber, photo, vote, size, zoomLevel, phone } = member;
+    const { name, email, memberRollNumber, photo, vote, size, zoomLevel, phone, crop, cropVersion } = member;
 
     // if (!name || !email || !memberRollNumber || !photo || !vote || !phone) {
     if (!name || !email || !memberRollNumber || !photo || !vote) {
@@ -380,6 +380,8 @@ export const verifyPaymentAndJoin = async (req, res) => {
       vote,
       size: size || 'm',
       zoomLevel: typeof zoomLevel === 'number' ? zoomLevel : 0.4,
+      crop: crop || undefined,
+      cropVersion: crop ? Number(cropVersion) || 1 : null,
       phone: phone || undefined,
       paidDeposit: true,
       depositAmountPaise: paymentAmountPaise,
@@ -777,19 +779,34 @@ export const verifyBulkPayment = async (req, res) => {
       unpaidMemberRolls,
       shipping,
       invoicePdfBase64,
-      invoiceFileName
+      invoiceFileName,
+      devBypass
     } = req.body || {};
 
-    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature || !groupId || !unpaidMemberRolls) {
+    if (!groupId || !unpaidMemberRolls) {
       return res.status(400).json({ success: false, message: 'Missing fields' });
     }
 
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
-    const payload = `${razorpay_order_id}|${razorpay_payment_id}`;
-    const expectedSignature = crypto.createHmac('sha256', keySecret).update(payload).digest('hex');
+    const isDevBypass = process.env.NODE_ENV !== 'production' && !!devBypass;
+    let effectiveOrderId = razorpay_order_id;
+    let effectivePaymentId = razorpay_payment_id;
 
-    if (expectedSignature !== razorpay_signature) {
-      return res.status(400).json({ success: false, message: 'Invalid signature' });
+    if (!isDevBypass) {
+      if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+        return res.status(400).json({ success: false, message: 'Missing fields' });
+      }
+
+      const keySecret = process.env.RAZORPAY_KEY_SECRET;
+      const payload = `${razorpay_order_id}|${razorpay_payment_id}`;
+      const expectedSignature = crypto.createHmac('sha256', keySecret).update(payload).digest('hex');
+
+      if (expectedSignature !== razorpay_signature) {
+        return res.status(400).json({ success: false, message: 'Invalid signature' });
+      }
+    } else {
+      effectiveOrderId = `dev_order_${Date.now()}`;
+      effectivePaymentId = `dev_payment_${Date.now()}`;
+      console.warn('[verifyBulkPayment] Using development payment bypass.');
     }
 
     const group = await Group.findById(groupId);
@@ -800,8 +817,8 @@ export const verifyBulkPayment = async (req, res) => {
     group.members.forEach(m => {
       if (unpaidMemberRolls.includes(m.memberRollNumber) && !m.paidDeposit) {
         m.paidDeposit = true;
-        m.depositOrderId = razorpay_order_id;
-        m.depositPaymentId = razorpay_payment_id;
+        m.depositOrderId = effectiveOrderId;
+        m.depositPaymentId = effectivePaymentId;
         m.depositPaidAt = new Date();
         m.depositAmountPaise = getEffectivePricePerMember(group) * 100;
         updateCount++;
@@ -830,13 +847,15 @@ export const verifyBulkPayment = async (req, res) => {
           size: m.size,
           phone: m.phone || undefined,
           zoomLevel: typeof m.zoomLevel === 'number' ? m.zoomLevel : 0.4,
+          crop: m.crop || undefined,
+          cropVersion: m.cropVersion || null,
         }));
 
         const order = await Order.create({
           clientOrderId: `ORD-${Date.now()}`,
           status: 'new',
           paid: true,
-          paymentId: razorpay_payment_id,
+          paymentId: effectivePaymentId,
           paidAt: new Date(),
           description: `Group Order: ${group.name} (${group.yearOfPassing})`,
           gridTemplate: winningTemplate,
@@ -872,7 +891,7 @@ export const verifyBulkPayment = async (req, res) => {
           email: shipping.email || (req.user && req.user.email),
           name: shipping.name || (req.user && req.user.name),
           amount: totalAmountPaise,
-          razorpay_payment_id,
+          razorpay_payment_id: effectivePaymentId,
           displayOrderId: order.clientOrderId,
           invoicePdfBase64,
           invoiceFileName

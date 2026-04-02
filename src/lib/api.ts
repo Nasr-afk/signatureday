@@ -22,6 +22,44 @@ export class ApiError extends Error {
   }
 }
 
+async function apiFormRequest<T>(
+  endpoint: string,
+  formData: FormData,
+  method: string = 'POST',
+  requiresAuth: boolean = true
+): Promise<T> {
+  const url = `${API_BASE_URL}${endpoint}`;
+  const headers: HeadersInit = {};
+
+  if (requiresAuth) {
+    const token = LocalStorageService.loadAuthToken();
+    if (token && token.split('.').length === 3) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+  }
+
+  const response = await fetch(url, {
+    method,
+    headers,
+    body: formData,
+    credentials: 'include',
+    mode: 'cors'
+  });
+
+  const raw = await response.text();
+  const responseData = raw ? JSON.parse(raw) : null;
+
+  if (!response.ok) {
+    throw new ApiError(
+      (responseData && responseData.message) || 'Something went wrong',
+      response.status,
+      responseData
+    );
+  }
+
+  return responseData as T;
+}
+
 /**
  * Generic API request function
  */
@@ -213,6 +251,17 @@ export const groupApi = {
     return apiRequest<any>(`/groups/${groupId}/join`, 'POST', memberData, false);
   },
 
+  uploadMemberPhoto: (groupId: string, file: File) => {
+    const formData = new FormData();
+    formData.append('photo', file);
+    return apiFormRequest<{ key: string; url: string; bucket: string; contentType?: string; size?: number }>(
+      `/groups/${groupId}/member-photo`,
+      formData,
+      'POST',
+      false
+    );
+  },
+
   // Update group template
   updateGroupTemplate: (groupId: string, templateData?: { gridTemplate?: string }) => {
     return apiRequest<any>(`/groups/${groupId}/template`, 'PUT', templateData);
@@ -371,12 +420,13 @@ export const paymentsApi = {
     invoiceFileName?: string;
   }) => apiRequest<{ valid: boolean; emailed: boolean }>(`/payments/verify`, 'POST', payload),
   verifyBulk: (payload: {
-    razorpay_order_id: string;
-    razorpay_payment_id: string;
-    razorpay_signature: string;
+    razorpay_order_id?: string;
+    razorpay_payment_id?: string;
+    razorpay_signature?: string;
     groupId: string;
     unpaidMemberRolls: string[];
     shipping?: any;
+    devBypass?: boolean;
   }) => apiRequest<{ success: boolean; message: string; orderId?: string }>(`/payments/bulk/verify`, 'POST', payload),
   sendMemberLink: (groupId: string, memberRollNumber: string) =>
     apiRequest<{ success: boolean; message: string }>(`/payments/member/send-link`, 'POST', { groupId, memberRollNumber }),

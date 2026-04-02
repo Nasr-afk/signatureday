@@ -6,6 +6,15 @@ import crypto from 'crypto';
 import { validationResult } from 'express-validator';
 import { standardizePhoneNumber } from '../utils/otpUtils.js';
 import { getReferralCode, resolveReferralCode, clearReferralCookie } from '../services/referralService.js';
+import { buildMemberPhotoKey, uploadBufferToS3 } from '../services/s3Storage.js';
+import { cropBufferToTarget, normalizeCrop } from '../utils/memberImageCrop.js';
+import { buildLocalMemberPhotoPath, getLocalUploadUrl, saveBufferLocally } from '../services/localFileStorage.js';
+import fetch from 'node-fetch';
+
+const normalizeIncomingCrop = (crop) => {
+  if (!crop || typeof crop !== 'object') return undefined;
+  return normalizeCrop(crop);
+};
 
 /**
  * @desc    Create a new group
@@ -119,6 +128,121 @@ export const createGroup = async (req, res) => {
 };
 
 /**
+ * @desc    Upload a member photo before join
+ * @route   POST /api/groups/:id/member-photo
+ * @access  Public
+ */
+export const uploadMemberPhoto = async (req, res) => {
+  try {
+    const group = await Group.findById(req.params.id).select('_id');
+    if (!group) {
+      return res.status(404).json({ message: 'Group not found' });
+    }
+
+    const file = req.file;
+    if (!file) {
+      return res.status(400).json({ message: 'Photo file is required' });
+    }
+
+    if (!file.mimetype?.startsWith('image/')) {
+      return res.status(400).json({ message: 'Only image uploads are allowed' });
+    }
+
+    const key = buildMemberPhotoKey({
+      groupId: req.params.id,
+      originalName: file.originalname,
+    });
+
+    let result;
+    try {
+      result = await uploadBufferToS3({
+        key,
+        buffer: file.buffer,
+        contentType: file.mimetype || 'image/jpeg',
+      });
+    } catch (error) {
+      const isAccessDenied = error?.Code === 'AccessDenied' || error?.name === 'AccessDenied';
+      const shouldFallbackToLocal = process.env.NODE_ENV !== 'production' && isAccessDenied;
+
+      if (!shouldFallbackToLocal) {
+        throw error;
+      }
+
+      console.warn('[UploadMemberPhoto] S3 PutObject denied, falling back to local uploads for development.');
+      const relativePath = buildLocalMemberPhotoPath({
+        groupId: req.params.id,
+        originalName: file.originalname,
+      });
+      await saveBufferLocally({
+        relativePath,
+        buffer: file.buffer,
+      });
+      result = {
+        key: relativePath.replace(/\\/g, '/'),
+        bucket: 'local',
+        url: getLocalUploadUrl(req, relativePath),
+      };
+    }
+
+    return res.status(201).json({
+      key: result.key,
+      url: result.url,
+      bucket: result.bucket,
+      contentType: file.mimetype,
+      size: file.size,
+    });
+  } catch (error) {
+    console.error('Upload member photo error:', error);
+    return res.status(500).json({ message: 'Failed to upload member photo', error: error.message });
+  }
+};
+
+/**
+ * @desc    Generate cropped preview image for remote member photos
+ * @route   GET /api/groups/preview-image
+ * @access  Public
+ */
+export const previewMemberPhoto = async (req, res) => {
+  try {
+    const src = String(req.query.src || '').trim();
+    const width = Math.max(32, Math.min(1024, Number(req.query.w) || 256));
+    const height = Math.max(32, Math.min(1024, Number(req.query.h) || 256));
+    const crop = normalizeIncomingCrop({
+      x: req.query.x,
+      y: req.query.y,
+      scale: req.query.scale,
+    });
+
+    if (!src || !/^https?:\/\//i.test(src)) {
+      return res.status(400).json({ message: 'Valid remote image URL is required' });
+    }
+
+    const response = await fetch(src, {
+      headers: {
+        'User-Agent': 'SignatureDay-Preview/1.0'
+      }
+    });
+
+    if (!response.ok) {
+      return res.status(400).json({ message: `Failed to fetch source image: ${response.status}` });
+    }
+
+    const contentType = response.headers.get('content-type') || 'image/jpeg';
+    const baseBuffer = Buffer.from(await response.arrayBuffer());
+    const outputBuffer = crop
+      ? await cropBufferToTarget(baseBuffer, width, height, crop)
+      : baseBuffer;
+
+    res.setHeader('Content-Type', contentType.includes('png') ? 'image/png' : 'image/jpeg');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    return res.send(outputBuffer);
+  } catch (error) {
+    console.error('Preview member photo error:', error);
+    return res.status(500).json({ message: 'Failed to generate preview image', error: error.message });
+  }
+};
+
+/**
  * @desc    Join a group after successful payment (deposit)
  * @route   POST /api/groups/:id/join-paid
  * @access  Private (JWT)
@@ -131,7 +255,7 @@ export const joinGroupPaid = async (req, res) => {
       return res.status(400).json({ message: 'Missing member or payment payload' });
     }
 
-    const { name, email, memberRollNumber, photo, vote, size, phone, zoomLevel } = member;
+    const { name, email, memberRollNumber, photo, vote, size, phone, zoomLevel, crop, cropVersion } = member;
     const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = payment;
 
     if (!name || !memberRollNumber || !photo || !vote) {
@@ -181,6 +305,8 @@ export const joinGroupPaid = async (req, res) => {
       vote,
       size: size || 'm',
       zoomLevel: typeof zoomLevel === 'number' ? zoomLevel : 0.4,
+      crop: normalizeIncomingCrop(crop),
+      cropVersion: crop ? Number(cropVersion) || 1 : null,
       phone: phone || undefined,
       paidDeposit: true,
       depositAmountPaise,
@@ -406,7 +532,7 @@ export const joinGroup = async (req, res) => {
       return res.status(400).json({ errors: errors.array() });
     }
 
-    const { name, email, memberRollNumber, photo, vote, size, phone, zoomLevel } = req.body;
+    const { name, email, memberRollNumber, photo, vote, size, phone, zoomLevel, crop, cropVersion } = req.body;
     const normalizedPhone = standardizePhoneNumber(phone);
     if (!normalizedPhone) {
       return res.status(400).json({ message: 'Valid phone number is required' });
@@ -454,6 +580,8 @@ export const joinGroup = async (req, res) => {
       vote,
       size: size || 'm',
       zoomLevel: typeof zoomLevel === 'number' ? zoomLevel : 0.4,
+      crop: normalizeIncomingCrop(crop),
+      cropVersion: crop ? Number(cropVersion) || 1 : null,
       phone: normalizedPhone,
       paidDeposit: false, // Explicitly false for new free joins
       joinedAt: new Date()

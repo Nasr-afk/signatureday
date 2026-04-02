@@ -57,6 +57,8 @@ export const createOrder = async (req, res) => {
         size: m.size,
         phone: m.phone || undefined,
         zoomLevel: typeof m.zoomLevel === 'number' ? m.zoomLevel : 0.5,
+        crop: m.crop || undefined,
+        cropVersion: m.cropVersion || null,
       })),
       shipping: payload.shipping,
       settings: payload.settings,
@@ -604,6 +606,8 @@ export const createOrderDirect = async (req, res) => {
         size: m.size,
         phone: m.phone || undefined,
         zoomLevel: typeof m.zoomLevel === 'number' ? m.zoomLevel : 0.5,
+        crop: m.crop || undefined,
+        cropVersion: m.cropVersion || null,
       })),
       shipping,
       settings: payload.settings || {

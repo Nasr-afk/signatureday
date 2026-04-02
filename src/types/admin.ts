@@ -8,6 +8,12 @@ export interface AdminMember {
     size?: 's' | 'm' | 'l' | 'xl' | 'xxl';
     phone?: string;
     zoomLevel?: number; // per-member face-crop zoom (0.1–2.0), sourced from groups.members[].zoomLevel
+    crop?: {
+      x: number;
+      y: number;
+      scale: number;
+    };
+    cropVersion?: number | null;
   }
   
   export interface Shipping {

@@ -1,5 +1,14 @@
 import mongoose from 'mongoose';
 
+const CropSchema = new mongoose.Schema(
+  {
+    x: { type: Number, default: 0, min: -1, max: 1 },
+    y: { type: Number, default: 0, min: -1, max: 1 },
+    scale: { type: Number, default: 1, min: 1, max: 3 }
+  },
+  { _id: false }
+);
+
 const AdminMemberSchema = new mongoose.Schema(
   {
     id: { type: String, required: true },
@@ -10,7 +19,9 @@ const AdminMemberSchema = new mongoose.Schema(
     joinedAt: { type: Date, required: true },
     size: { type: String, enum: ['s', 'm', 'l', 'xl', 'xxl'], required: false },
     phone: { type: String, required: false },
-    zoomLevel: { type: Number, required: false, default: 0.4, min: 0.1, max: 2.0 }
+    zoomLevel: { type: Number, required: false, default: 0.4, min: 0.1, max: 2.0 },
+    crop: { type: CropSchema, required: false },
+    cropVersion: { type: Number, required: false, default: null }
   },
   { _id: false }
 );

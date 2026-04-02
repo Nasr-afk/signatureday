@@ -296,6 +296,61 @@ const Editor = () => {
       const { keyId } = await paymentsApi.getKey();
       console.log('Key fetched:', !!keyId);
 
+      const shouldUseDevBypass =
+        window.location.hostname === 'localhost' &&
+        typeof keyId === 'string' &&
+        keyId.startsWith('rzp_test_');
+
+      if (shouldUseDevBypass) {
+        toast.info('Using local test payment bypass...');
+
+        const invoiceFileName = `Invoice-${Date.now()}.pdf`;
+        const invoicePdfBase64 = await generateInvoicePdfBase64(
+          {
+            name: 'CHITLU INNOVATIONS PRIVATE LIMITED',
+            address: 'G2, Win Win Towers, Siddhi Vinayaka Nagar, Madhapur, Hyderabad, Telangana – 500081, India',
+            gstin: '36AAHCC5155C1ZW',
+            cin: 'U74999TG2018PTC123754',
+            email: 'support@signatureday.com',
+            logoUrl: '/images/shelf-merch-logo.webp',
+          },
+          {
+            invoiceId: `INV-${Date.now()}`,
+            orderId: order.id,
+            dateISO: new Date().toISOString(),
+            customerName: shippingInfo.name,
+            customerEmail: shippingInfo.email,
+            billingAddress: `${shippingInfo.line1}, ${shippingInfo.line2 ? shippingInfo.line2 + ', ' : ''}${shippingInfo.city}, ${shippingInfo.state} - ${shippingInfo.postalCode}`,
+            shipping: 0,
+            shippingGst: 0,
+          },
+          unpaidMembers.map(m => ({
+            description: `Signature Day Member - ${m.name}`,
+            hsn: '6109',
+            quantity: 1,
+            unitPrice: !!group.ambassadorId ? 95 : 110,
+            printPrice: !!group.ambassadorId ? 28 : 32,
+            taxRate: 0,
+          }))
+        );
+
+        const verifyRes = await paymentsApi.verifyBulk({
+          groupId,
+          unpaidMemberRolls: unpaidMembers.map((m: Member) => m.memberRollNumber),
+          shipping: shippingInfo,
+          invoicePdfBase64,
+          invoiceFileName,
+          devBypass: true,
+        });
+
+        if (!verifyRes.success) throw new Error(verifyRes.message || 'Local payment bypass failed');
+        toast.success('Local test payment completed. Order has been placed.');
+        setShippingModalOpen(false);
+        setIsProcessingBulkPayment(false);
+        navigate(`/success?groupId=${group.id}`);
+        return;
+      }
+
       const options = {
         key: keyId,
         amount: order.amount,
@@ -565,6 +620,9 @@ const Editor = () => {
         joinedAt: m.joinedAt.toISOString(),
         size: m.size,
         phone: m.phone,
+        zoomLevel: m.zoomLevel,
+        crop: m.crop,
+        cropVersion: m.cropVersion ?? null,
       }));
 
       // Generate invoice

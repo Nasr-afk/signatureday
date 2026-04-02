@@ -30,10 +30,13 @@ export const OrderGridPreview: React.FC<OrderGridPreviewProps> = ({ order, gridT
     order.members.map(member => ({
       id: member.id,
       name: member.name,
-      photo: applyFaceCrop(member.photo, member.zoomLevel),
+      photo: member.photo,
       vote: (member.vote || 'square') as Member['vote'],
       joinedAt: new Date(member.joinedAt),
-      memberRollNumber: member.memberRollNumber
+      memberRollNumber: member.memberRollNumber,
+      zoomLevel: member.zoomLevel,
+      crop: member.crop,
+      cropVersion: member.cropVersion ?? null,
     })),
     [order.members]
   );

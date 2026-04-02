@@ -617,6 +617,9 @@ const Checkout = () => {
               joinedAt: m.joinedAt.toISOString(),
               size: m.size,
               phone: m.phone,
+              zoomLevel: m.zoomLevel,
+              crop: m.crop,
+              cropVersion: m.cropVersion ?? null,
             }));
             const newOrder: Order = {
               id: `ORD-${Date.now()}`,

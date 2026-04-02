@@ -7,7 +7,9 @@ import { Order } from '@/types/admin';
 import { generateGridVariants, GridVariant, getTemplateLayout } from '@/utils/gridVariantGenerator';
 import { VariantRenderer } from './VariantRenderer';
 import { HexagonVariantRenderer } from './HexagonVariantRenderer';
+import { SquareVariantGridRenderer } from './SquareVariantGridRenderer';
 import { CenterVariantsGallery } from './CenterVariantsGallery';
+import { renderSquareVariantPreviewToDataUrl } from './renderSquareVariantPreview';
 import { toast } from 'sonner';
 import { dataURLToFile, uploadToCloudinary } from '@/lib/cloudinary';
 import { ordersApi } from '@/lib/api';
@@ -49,7 +51,9 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
   );
   const isFetchedMode = hasSquareVariants || hasHexVariants;
   const [activeTab, setActiveTab] = useState<'square' | 'hexagonal'>('square');
-  const CACHE_KEY_PREFIX = 'variant-image-v2-';
+  const CACHE_KEY_PREFIX = order.gridTemplate === 'square' && order.members.length <= 23
+    ? 'variant-image-v3-square-small-'
+    : 'variant-image-v2-';
   const [isGenerating, setIsGenerating] = useState(false);
   const [progress, setProgress] = useState(0);
   const [variants, setVariants] = useState<GridVariant[]>([]);
@@ -376,9 +380,14 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
     }
 
     const downloadImage = async (variantId: string) => {
-      const imageData = renderedImages[variantId];
       const variant = variants.find(v => v.id === variantId);
-      if (!imageData || !variant) return;
+      if (!variant) return;
+
+      const useLiveSquareDownload = effectiveGridType === 'square' && order.members.length <= 23;
+      const imageData = useLiveSquareDownload
+        ? await renderSquareVariantPreviewToDataUrl(order, variant)
+        : renderedImages[variantId];
+      if (!imageData) return;
 
       const baseFilename = `grid-variant-${variant.centerMember.name.replace(/\s+/g, '-').toLowerCase()}`;
 
@@ -423,10 +432,9 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
     if (variantIds.length === 1) {
       // Single download
       const variantId = variantIds[0];
-      const imageData = renderedImages[variantId];
       const variant = variants.find(v => v.id === variantId);
 
-      if (imageData && variant) {
+      if (variant) {
         downloadImage(variantId);
         toast.success('Variant downloaded successfully');
       }
@@ -435,10 +443,9 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
       toast.info(`Downloading ${variantIds.length} variants...`);
 
       variantIds.forEach((variantId, index) => {
-        const imageData = renderedImages[variantId];
         const variant = variants.find(v => v.id === variantId);
 
-        if (imageData && variant) {
+        if (variant) {
           // Stagger downloads slightly to reduce browser blocking,
           // but keep the first one effectively within the user gesture.
           const delay = index === 0 ? 0 : index * 400;
@@ -523,6 +530,7 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
             {effectiveGridType === 'square' ? (
               hasSquareVariants && fetchedVariants && fetchedRenderedImages && (
                 <CenterVariantsGallery
+                  order={order}
                   variants={fetchedVariants}
                   renderedImages={fetchedRenderedImages}
                   onDownloadSelected={handleDownloadSelected}
@@ -533,6 +541,7 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
             ) : (
               hasHexVariants && fetchedHexagonalVariants && fetchedHexagonalRenderedImages && (
                 <CenterVariantsGallery
+                  order={order}
                   variants={fetchedHexagonalVariants}
                   renderedImages={fetchedHexagonalRenderedImages}
                   onDownloadSelected={handleDownloadSelected}
@@ -546,6 +555,7 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
           // Client-side generation mode (for unpaid orders)
           <>
             <CenterVariantsGallery
+              order={order}
               variants={variants}
               renderedImages={renderedImages}
               onDownloadSelected={handleDownloadSelected}
@@ -740,7 +750,14 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
               );
             }
 
-            return (
+            return order.members.length <= 23 ? (
+              <SquareVariantGridRenderer
+                key={`square-grid-${variant.id}-${index}-${currentRenderIndex}`}
+                order={order}
+                variant={variant}
+                onRendered={handleVariantRendered}
+              />
+            ) : (
               <VariantRenderer
                 key={`${variant.id}-${index}-${currentRenderIndex}`}
                 order={order}

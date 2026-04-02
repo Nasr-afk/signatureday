@@ -1,5 +1,26 @@
 import mongoose from 'mongoose';
 
+const cropSchema = new mongoose.Schema({
+  x: {
+    type: Number,
+    default: 0,
+    min: -1,
+    max: 1
+  },
+  y: {
+    type: Number,
+    default: 0,
+    min: -1,
+    max: 1
+  },
+  scale: {
+    type: Number,
+    default: 1,
+    min: 1,
+    max: 3
+  }
+}, { _id: false });
+
 const memberSchema = new mongoose.Schema({
   name: {
     type: String,
@@ -36,6 +57,15 @@ const memberSchema = new mongoose.Schema({
     default: 0.4,
     min: 0.1,
     max: 2.0
+  },
+  crop: {
+    type: cropSchema,
+    required: false
+  },
+  cropVersion: {
+    type: Number,
+    required: false,
+    default: null
   },
   phone: {
     type: String,

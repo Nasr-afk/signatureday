@@ -15,6 +15,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import fetch from 'node-fetch';
+import { cropBufferToTarget } from '../utils/memberImageCrop.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -266,14 +267,18 @@ const applyFaceCropTransformation = (url, tw, th, zoomLevel = 0.4) => {
     return `${base}image/upload/c_thumb,g_auto:face,z_${zoom},ar_1:1,w_${tw},h_${th},f_auto,q_auto/${imgPath.replace(/^v\d+\//, '')}`;
 };
 
-const fetchImageBuffer = async (url, tw = 400, th = 500, zoomLevel = 0.4, timeout = IMAGE_FETCH_TIMEOUT_MS) => {
+const fetchImageBuffer = async (member, tw = 400, th = 500, timeout = IMAGE_FETCH_TIMEOUT_MS) => {
+    const url = member?.photo;
     if (!url) return null;
     try {
         if (url.startsWith('data:')) {
             const mm = url.match(/^data:image\/\w+;base64,(.+)$/);
-            return mm ? Buffer.from(mm[1], 'base64') : null;
+            if (!mm) return null;
+            const baseBuffer = Buffer.from(mm[1], 'base64');
+            return member?.crop ? cropBufferToTarget(baseBuffer, tw, th, member.crop) : baseBuffer;
         }
-        const transformed = applyFaceCropTransformation(url, tw, th, zoomLevel);
+        const useCropPipeline = !!member?.crop;
+        const transformed = useCropPipeline ? url : applyFaceCropTransformation(url, tw, th, member?.zoomLevel);
         const ctrl = new AbortController();
         const tid = setTimeout(() => ctrl.abort(), timeout);
         const res = await fetch(transformed, {
@@ -282,7 +287,8 @@ const fetchImageBuffer = async (url, tw = 400, th = 500, zoomLevel = 0.4, timeou
         });
         clearTimeout(tid);
         if (!res.ok) { console.warn(`[HexRender] Fetch ${res.status}`); return null; }
-        return Buffer.from(await res.arrayBuffer());
+        const baseBuffer = Buffer.from(await res.arrayBuffer());
+        return useCropPipeline ? cropBufferToTarget(baseBuffer, tw, th, member.crop) : baseBuffer;
     } catch (e) {
         console.warn(`[HexRender] Fetch error: ${e.message}`);
         return null;
@@ -306,8 +312,7 @@ export const fetchImagesWithRateLimit = async (members, cw, ch, maxConcurrent = 
         if (!queue.length) return;
         const member = queue.shift();
         const id = member.id || member.memberRollNumber || `member-${members.indexOf(member)}`;
-        const zoomLevel = typeof member.zoomLevel === 'number' ? member.zoomLevel : 0.4;
-        results.set(id, await fetchImageBuffer(member.photo, cw, ch, zoomLevel));
+        results.set(id, await fetchImageBuffer(member, cw, ch));
         if (queue.length) await processNext();
     };
 

@@ -134,13 +134,13 @@ export default function ManageGroupsDirect() {
                         </div>
                       </TableCell>
                       <TableCell className="px-5 py-4 text-center">
-                        <span className="inline-flex items-center justify-center w-8 h-8 rounded-full text-xs font-bold bg-brand-light text-brand-purple">
-                          {g.membersJoined}
+                        <span className="inline-flex items-center justify-center px-2.5 h-8 rounded-full text-xs font-bold bg-brand-light text-brand-purple">
+                          {g.membersJoined} / {g.totalMembers}
                         </span>
                       </TableCell>
                       <TableCell className="px-5 py-4 text-center text-xs text-slate-500 whitespace-nowrap">
                         {g.createdAt
-                          ? format(new Date(g.createdAt), 'MMM dd, yyyy')
+                          ? format(new Date(g.createdAt), 'MMM dd, yyyy h:mm a')
                           : '—'}
                       </TableCell>
                       <TableCell className="px-5 py-4 text-right">

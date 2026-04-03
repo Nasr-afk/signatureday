@@ -682,6 +682,7 @@ export const listDirectGroups = async (req, res) => {
         creatorEmail: creator?.email ?? '—',
         creatorPhone: g.phone ?? '—',
         membersJoined: Array.isArray(g.members) ? g.members.length : 0,
+        totalMembers: g.totalMembers || 0,
         createdAt: g.createdAt
       };
     });

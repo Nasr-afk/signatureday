@@ -36,6 +36,7 @@ export interface GroupRowItem {
   creatorEmail: string;
   creatorPhone: string;
   membersJoined: number;
+  totalMembers: number;
   createdAt: string;
 }
 

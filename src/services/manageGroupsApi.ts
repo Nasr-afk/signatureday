@@ -117,4 +117,13 @@ export const manageGroupsApi = {
     );
     return handleResponse(res);
   },
+
+  deleteGroup: async (groupId: string): Promise<{ message: string }> => {
+    const res = await fetch(`/api/groups/${encodeURIComponent(groupId)}`, {
+      method: 'DELETE',
+      credentials: 'include',
+      headers: getAuthHeaders(),
+    });
+    return handleResponse(res);
+  },
 };

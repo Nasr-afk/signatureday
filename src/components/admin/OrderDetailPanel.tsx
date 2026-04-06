@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { format } from 'date-fns';
-import { Edit3, Save, Download, Package, User, CreditCard, Users, Eye, Settings, Grid, Edit, Upload, Layers, Type, Palette, ZoomIn, ZoomOut, Download as DownloadIcon, Hexagon, Square, Printer } from 'lucide-react';
+import { Edit3, Save, Download, Package, User, CreditCard, Users, Eye, Settings, Grid, Edit, Upload, Layers, Type, Palette, ZoomIn, ZoomOut, Download as DownloadIcon, Hexagon, Square, Printer, Check, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -17,7 +17,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { CanvasElement } from '@/types/canvas';
-import { Order } from '@/types/admin';
+import { Order, AdminMember } from '@/types/admin';
 import { ordersApi } from '@/lib/api';
 import { OrderGridPreview } from './OrderGridPreview';
 import { EditorControls } from './EditorControls';
@@ -29,8 +29,32 @@ import { toast } from 'sonner';
 import { CollageEditor } from './CollageEditor';
 import { InvoiceLayout } from './InvoiceLayout';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
 interface OrderDetailPanelProps {
   orderId: string;
+}
+
+const MEMBER_MARKS_LS_PREFIX = 'admin-order-member-marks:';
+
+function loadMemberMarksFromStorage(oid: string): Record<string, boolean> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(MEMBER_MARKS_LS_PREFIX + oid);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, boolean>;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Key used in stored JSON — prefer member id, else roll no. (ids are sometimes missing in API payloads). */
+function memberMarkKey(member: AdminMember): string {
+  const id = member.id?.trim();
+  if (id) return id;
+  const roll = member.memberRollNumber?.trim();
+  if (roll) return `roll:${roll}`;
+  return `name:${member.name}`;
 }
 
 export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) => {
@@ -67,6 +91,30 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
 
   // Tabs control
   const [activeTab, setActiveTab] = useState<'overview' | 'members' | 'preview' | 'editor' | 'settings'>('overview');
+  const [searchTerm, setSearchTerm] = useState('');
+
+  /** Per-order member "handled" marks for production (persisted in localStorage). */
+  const memberMarksStorageKey = MEMBER_MARKS_LS_PREFIX + orderId;
+  const [memberHandledMarks, setMemberHandledMarks] = useState<Record<string, boolean>>(() =>
+    loadMemberMarksFromStorage(orderId)
+  );
+
+  useEffect(() => {
+    setMemberHandledMarks(loadMemberMarksFromStorage(orderId));
+  }, [orderId]);
+
+  const toggleMemberHandled = (markKey: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setMemberHandledMarks((prev) => {
+      const next = { ...prev, [markKey]: !prev[markKey] };
+      try {
+        localStorage.setItem(memberMarksStorageKey, JSON.stringify(next));
+      } catch {
+        /* ignore quota */
+      }
+      return next;
+    });
+  };
 
   // Grid type toggle for preview
 
@@ -703,8 +751,32 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
 
         <TabsContent value="members" className="space-y-6">
           <Card>
-            <CardHeader>
-              <CardTitle>Members ({order.members.length})</CardTitle>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
+              <CardTitle className="text-xl font-bold">
+                Members ({order.members.filter(m => {
+                  const s = searchTerm.toLowerCase();
+                  return m.name.toLowerCase().includes(s) || 
+                         (m.memberRollNumber || '').toLowerCase().includes(s) || 
+                         (m.phone || '').toLowerCase().includes(s);
+                }).length})
+              </CardTitle>
+              <div className="relative w-72">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                <Input
+                  placeholder="Search by name, roll no, or phone..."
+                  className="pl-9 pr-8 bg-slate-50/50 border-slate-200 focus-visible:ring-brand-purple rounded-lg"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                />
+                {searchTerm && (
+                  <button
+                    onClick={() => setSearchTerm('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
             </CardHeader>
             <CardContent>
               <Table>
@@ -717,12 +789,24 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                     <TableHead>Size</TableHead>
                     <TableHead>Mobile</TableHead>
                     <TableHead>Joined</TableHead>
+                    <TableHead className="w-14 text-center">
+                      <span className="sr-only">Marked for production</span>
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {order.members.map((member) => (
+                  {order.members
+                    .filter(member => {
+                      const s = searchTerm.toLowerCase();
+                      return member.name.toLowerCase().includes(s) || 
+                             (member.memberRollNumber || '').toLowerCase().includes(s) || 
+                             (member.phone || '').toLowerCase().includes(s);
+                    })
+                    .map((member) => {
+                    const markKey = memberMarkKey(member);
+                    return (
                     <TableRow
-                      key={member.id}
+                      key={markKey}
                       className="cursor-pointer hover:bg-brand-light transition-colors"
                       onClick={() => {
                         // Navigate to editor
@@ -917,8 +1001,28 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                       <TableCell>
                         {format(new Date(member.joinedAt), 'MMM dd')}
                       </TableCell>
+                      <TableCell className="text-center w-14" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          aria-label={memberHandledMarks[markKey] ? 'Unmark member' : 'Mark member handled'}
+                          aria-pressed={!!memberHandledMarks[markKey]}
+                          onClick={(e) => toggleMemberHandled(markKey, e)}
+                          className={cn(
+                            'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors',
+                            'focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-purple focus-visible:ring-offset-1',
+                            memberHandledMarks[markKey]
+                              ? 'border-brand-purple bg-brand-purple text-white shadow-sm'
+                              : 'border-slate-300 bg-white hover:border-brand-purple/40'
+                          )}
+                        >
+                          {memberHandledMarks[markKey] ? (
+                            <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                          ) : null}
+                        </button>
+                      </TableCell>
                     </TableRow>
-                  ))}
+                  );
+                  })}
                 </TableBody>
               </Table>
             </CardContent>

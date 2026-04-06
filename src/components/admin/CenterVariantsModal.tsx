@@ -11,7 +11,7 @@ import { CenterVariantsGallery } from './CenterVariantsGallery';
 import { toast } from 'sonner';
 import { dataURLToFile, uploadToCloudinary } from '@/lib/cloudinary';
 import { ordersApi } from '@/lib/api';
-import { Grid, Hexagon } from 'lucide-react';
+import { Grid, Hexagon, CheckCircle2, AlertCircle } from 'lucide-react';
 
 interface CenterVariantsModalProps {
   open: boolean;
@@ -56,6 +56,8 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
   const [renderedImages, setRenderedImages] = useState<Record<string, string>>({});
   const [currentRenderIndex, setCurrentRenderIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [downloadStatuses, setDownloadStatuses] = useState<Record<string, 'idle' | 'downloading' | 'success' | 'error'>>({});
+  const [isBulkDownloading, setIsBulkDownloading] = useState(false);
 
   const uploadedImagesRef = useRef<Record<string, string>>({});
 
@@ -150,6 +152,7 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
       setProgress(0);
       setIsGenerating(false);
       setError(null);
+      setDownloadStatuses({});
     }
   }, [open, preloadedVariants, isFetchedMode, fetchedVariants, fetchedRenderedImages]);
 
@@ -370,15 +373,28 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
   }, [isGenerating, currentRenderIndex, variants.length]);
 
   const handleDownloadSelected = (variantIds: string[]) => {
-    if (variantIds.length === 0) {
-      toast.error('No variants selected');
+    // 1. De-duplicate IDs and filter out ones already downloading
+    const uniqueIds = Array.from(new Set(variantIds));
+    const toDownload = uniqueIds.filter(id => downloadStatuses[id] !== 'downloading');
+
+    if (toDownload.length === 0 || isBulkDownloading) {
+      if (isBulkDownloading) {
+        toast.info('A download process is already in progress');
+      } else if (uniqueIds.length > 0) {
+        toast.info('Selected variants are already being downloaded');
+      } else {
+        toast.error('No variants selected');
+      }
       return;
     }
 
-    const downloadImage = async (variantId: string) => {
+    const downloadImage = async (variantId: string, isLast: boolean = false) => {
       const imageData = renderedImages[variantId];
       const variant = variants.find(v => v.id === variantId);
-      if (!imageData || !variant) return;
+      if (!imageData || !variant) {
+        if (isLast) setIsBulkDownloading(false);
+        return;
+      }
 
       const baseFilename = `grid-variant-${variant.centerMember.name.replace(/\s+/g, '-').toLowerCase()}`;
 
@@ -402,6 +418,7 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
       try {
         const { addDpiToPng } = await import('@/utils/pngDpi');
         const response = await fetch(downloadUrl);
+        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
         const blob = await response.blob();
         const finalBlob = await addDpiToPng(blob, 300, variant.centerMember.name);
         const objectUrl = URL.createObjectURL(finalBlob);
@@ -413,39 +430,64 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
         link.click();
         document.body.removeChild(link);
 
+        setDownloadStatuses(prev => ({ ...prev, [variantId]: 'success' }));
         setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
       } catch (err) {
         console.error(err);
+        setDownloadStatuses(prev => ({ ...prev, [variantId]: 'error' }));
         toast.error(`Failed to download ${baseFilename}`);
+      } finally {
+        if (isLast) {
+          setIsBulkDownloading(false);
+          toast.success('Download process completed');
+        }
       }
     };
 
-    if (variantIds.length === 1) {
+    if (toDownload.length === 1) {
       // Single download
-      const variantId = variantIds[0];
+      const variantId = toDownload[0];
       const imageData = renderedImages[variantId];
       const variant = variants.find(v => v.id === variantId);
 
       if (imageData && variant) {
-        downloadImage(variantId);
-        toast.success('Variant downloaded successfully');
+        setDownloadStatuses(prev => ({ ...prev, [variantId]: 'downloading' }));
+        downloadImage(variantId, true);
       }
     } else {
       // Multiple downloads with delay
-      toast.info(`Downloading ${variantIds.length} variants...`);
+      setIsBulkDownloading(true);
+      toast.info(`Starting download of ${toDownload.length} variants...`);
 
-      variantIds.forEach((variantId, index) => {
+      toDownload.forEach((variantId, index) => {
         const imageData = renderedImages[variantId];
         const variant = variants.find(v => v.id === variantId);
 
         if (imageData && variant) {
-          // Stagger downloads slightly to reduce browser blocking,
-          // but keep the first one effectively within the user gesture.
+          setDownloadStatuses(prev => ({ ...prev, [variantId]: 'downloading' }));
+          // Stagger downloads slightly to reduce browser blocking
           const delay = index === 0 ? 0 : index * 400;
-          setTimeout(() => downloadImage(variantId), delay);
+          const isLastBatchItem = index === toDownload.length - 1;
+          setTimeout(() => downloadImage(variantId, isLastBatchItem), delay);
+        } else if (index === toDownload.length - 1) {
+          // Ensure we unlock even if the last item is invalid
+          setIsBulkDownloading(false);
         }
       });
     }
+  };
+
+  const handleDownloadFailed = () => {
+    const failedIds = Object.entries(downloadStatuses)
+      .filter(([_, status]) => status === 'error')
+      .map(([id]) => id);
+
+    if (failedIds.length === 0) {
+      toast.info('No failed downloads to retry');
+      return;
+    }
+
+    handleDownloadSelected(failedIds);
   };
 
   const handleDownloadAll = () => {
@@ -525,7 +567,10 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
                 <CenterVariantsGallery
                   variants={fetchedVariants}
                   renderedImages={fetchedRenderedImages}
+                  downloadStatuses={downloadStatuses}
+                  isDownloading={isBulkDownloading}
                   onDownloadSelected={handleDownloadSelected}
+                  onDownloadFailed={handleDownloadFailed}
                   onDownloadAll={handleDownloadAll}
                   onPreview={handlePreview}
                 />
@@ -535,7 +580,10 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
                 <CenterVariantsGallery
                   variants={fetchedHexagonalVariants}
                   renderedImages={fetchedHexagonalRenderedImages}
+                  downloadStatuses={downloadStatuses}
+                  isDownloading={isBulkDownloading}
                   onDownloadSelected={handleDownloadSelected}
+                  onDownloadFailed={handleDownloadFailed}
                   onDownloadAll={handleDownloadAll}
                   onPreview={handlePreview}
                 />
@@ -548,7 +596,10 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
             <CenterVariantsGallery
               variants={variants}
               renderedImages={renderedImages}
+              downloadStatuses={downloadStatuses}
+              isDownloading={isBulkDownloading}
               onDownloadSelected={handleDownloadSelected}
+              onDownloadFailed={handleDownloadFailed}
               onDownloadAll={handleDownloadAll}
               onPreview={handlePreview}
             />

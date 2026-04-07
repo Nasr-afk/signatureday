@@ -302,15 +302,6 @@ export const CenterVariantsGallery: React.FC<CenterVariantsGalleryProps> = ({
                       </div>
                     </div>
                   ) : imageData ? (
-                    <img
-                      src={safeImageData}
-                      data-raw-src={imageData}
-                      onError={handleImgError}
-                      alt={`Variant with ${variant.centerMember.name} in center`}
-                      className="w-full h-full object-contain rounded"
-                    />
-
-                  {imageData ? (
                     <>
                       <img
                         src={safeImageData}
@@ -319,6 +310,7 @@ export const CenterVariantsGallery: React.FC<CenterVariantsGalleryProps> = ({
                         alt={`Variant with ${variant.centerMember.name} in center`}
                         className={`w-full h-full object-contain rounded transition-opacity ${downloadStatus === 'downloading' ? 'opacity-50' : 'opacity-100'}`}
                       />
+
 
                       {/* Status Overlay */}
                       {downloadStatus === 'success' && (

@@ -392,30 +392,29 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
       return;
     }
 
-
-    const downloadImage = async (variantId: string) => {
-      const variant = variants.find(v => v.id === variantId);
-      if (!variant) return;
-
-      const useLiveSquareDownload = effectiveGridType === 'square' && order.members.length <= 23;
-      const imageData = useLiveSquareDownload
-        ? await renderSquareVariantPreviewToDataUrl(order, variant)
-        : renderedImages[variantId];
-      if (!imageData) return;
-
     const downloadImage = async (variantId: string, isLast: boolean = false) => {
-      const imageData = renderedImages[variantId];
       const variant = variants.find(v => v.id === variantId);
-      if (!imageData || !variant) {
+      if (!variant) {
         if (isLast) setIsBulkDownloading(false);
         return;
       }
 
+      // Determine image source
+      const useLiveSquareDownload = effectiveGridType === 'square' && order.members.length <= 23;
+      let imageData = useLiveSquareDownload
+        ? await renderSquareVariantPreviewToDataUrl(order, variant)
+        : renderedImages[variantId];
+
+      if (!imageData) {
+        console.error('No image data for variant', variantId);
+        if (isLast) setIsBulkDownloading(false);
+        return;
+      }
 
       const baseFilename = `grid-variant-${variant.centerMember.name.replace(/\s+/g, '-').toLowerCase()}`;
-
       let downloadUrl = imageData;
 
+      // Handle Cloudinary high-res transformations
       if (imageData.includes('cloudinary.com')) {
         const marker = imageData.includes('/image/upload/')
           ? '/image/upload/'
@@ -432,10 +431,13 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
       }
 
       try {
+        setDownloadStatuses(prev => ({ ...prev, [variantId]: 'downloading' }));
         const { addDpiToPng } = await import('@/utils/pngDpi');
         const response = await fetch(downloadUrl);
         if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
         const blob = await response.blob();
+        
+        // Add 300 DPI metadata
         const finalBlob = await addDpiToPng(blob, 300, variant.centerMember.name);
         const objectUrl = URL.createObjectURL(finalBlob);
 
@@ -461,55 +463,19 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
     };
 
     if (toDownload.length === 1) {
-      // Single download
-
-      const variantId = variantIds[0];
-      const variant = variants.find(v => v.id === variantId);
-
-      if (variant) {
-        downloadImage(variantId);
-        toast.success('Variant downloaded successfully');
-
-      const variantId = toDownload[0];
-      const imageData = renderedImages[variantId];
-      const variant = variants.find(v => v.id === variantId);
-
-      if (imageData && variant) {
-        setDownloadStatuses(prev => ({ ...prev, [variantId]: 'downloading' }));
-        downloadImage(variantId, true);
-
-      }
+      downloadImage(toDownload[0], true);
     } else {
-      // Multiple downloads with delay
       setIsBulkDownloading(true);
       toast.info(`Starting download of ${toDownload.length} variants...`);
 
-
-      variantIds.forEach((variantId, index) => {
-        const variant = variants.find(v => v.id === variantId);
-
-        if (variant) {
-          // Stagger downloads slightly to reduce browser blocking,
-          // but keep the first one effectively within the user gesture.
-
       toDownload.forEach((variantId, index) => {
-        const imageData = renderedImages[variantId];
-        const variant = variants.find(v => v.id === variantId);
-
-        if (imageData && variant) {
-          setDownloadStatuses(prev => ({ ...prev, [variantId]: 'downloading' }));
-          // Stagger downloads slightly to reduce browser blocking
-
-          const delay = index === 0 ? 0 : index * 400;
-          const isLastBatchItem = index === toDownload.length - 1;
-          setTimeout(() => downloadImage(variantId, isLastBatchItem), delay);
-        } else if (index === toDownload.length - 1) {
-          // Ensure we unlock even if the last item is invalid
-          setIsBulkDownloading(false);
-        }
+        const delay = index === 0 ? 0 : index * 400; // Stagger to prevent browser blocking
+        const isLastBatchItem = index === toDownload.length - 1;
+        setTimeout(() => downloadImage(variantId, isLastBatchItem), delay);
       });
     }
   };
+
 
   const handleDownloadFailed = () => {
     const failedIds = Object.entries(downloadStatuses)

@@ -36,6 +36,7 @@ export interface GroupRowItem {
   creatorEmail: string;
   creatorPhone: string;
   membersJoined: number;
+  totalMembers: number;
   createdAt: string;
 }
 
@@ -114,6 +115,15 @@ export const manageGroupsApi = {
       `/api/admin/manage-groups/group/${encodeURIComponent(groupId)}`,
       { credentials: 'include', headers: getAuthHeaders() }
     );
+    return handleResponse(res);
+  },
+
+  deleteGroup: async (groupId: string): Promise<{ message: string }> => {
+    const res = await fetch(`/api/groups/${encodeURIComponent(groupId)}`, {
+      method: 'DELETE',
+      credentials: 'include',
+      headers: getAuthHeaders(),
+    });
     return handleResponse(res);
   },
 };

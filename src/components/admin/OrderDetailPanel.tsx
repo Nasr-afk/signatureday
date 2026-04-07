@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { format } from 'date-fns';
-import { Edit3, Save, Download, Package, User, CreditCard, Users, Eye, Settings, Grid, Edit, Upload, Layers, Type, Palette, ZoomIn, ZoomOut, Download as DownloadIcon, Hexagon, Square, Printer } from 'lucide-react';
+import { Edit3, Save, Download, Package, User, CreditCard, Users, Eye, Settings, Grid, Edit, Upload, Layers, Type, Palette, ZoomIn, ZoomOut, Download as DownloadIcon, Hexagon, Square, Printer, Check, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -17,20 +17,46 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { CanvasElement } from '@/types/canvas';
-import { Order } from '@/types/admin';
+import { Order, AdminMember } from '@/types/admin';
 import { ordersApi } from '@/lib/api';
 import { OrderGridPreview } from './OrderGridPreview';
 import { EditorControls } from './EditorControls';
 import { CenterVariantsModal } from './CenterVariantsModal';
+import { BackPrintVariantsModal } from './BackPrintVariantsModal';
 import { useAdminOrders } from './AdminOrdersContext';
 import { canGenerateVariants } from '@/utils/gridCenterUtils';
 import { generateGridVariants } from '@/utils/gridVariantGenerator';
+import { generateRollCardElements, drawRollCardToCanvas } from '@/utils/rollCardRenderer';
 import { toast } from 'sonner';
 import { CollageEditor } from './CollageEditor';
 import { InvoiceLayout } from './InvoiceLayout';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
 interface OrderDetailPanelProps {
   orderId: string;
+}
+
+const MEMBER_MARKS_LS_PREFIX = 'admin-order-member-marks:';
+
+function loadMemberMarksFromStorage(oid: string): Record<string, boolean> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(MEMBER_MARKS_LS_PREFIX + oid);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, boolean>;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Key used in stored JSON — prefer member id, else roll no. (ids are sometimes missing in API payloads). */
+function memberMarkKey(member: AdminMember): string {
+  const id = member.id?.trim();
+  if (id) return id;
+  const roll = member.memberRollNumber?.trim();
+  if (roll) return `roll:${roll}`;
+  return `name:${member.name}`;
 }
 
 export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) => {
@@ -39,6 +65,7 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
   const [editingDescription, setEditingDescription] = useState(false);
   const [description, setDescription] = useState('');
   const [showVariantsModal, setShowVariantsModal] = useState(false);
+  const [showBackPrintModal, setShowBackPrintModal] = useState(false);
   const [preloadedVariants, setPreloadedVariants] = useState<any[]>([]);
   const [isPreloading, setIsPreloading] = useState(false);
   const [fetchedVariants, setFetchedVariants] = useState<any[] | null>(null);
@@ -67,6 +94,30 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
 
   // Tabs control
   const [activeTab, setActiveTab] = useState<'overview' | 'members' | 'preview' | 'editor' | 'settings'>('overview');
+  const [searchTerm, setSearchTerm] = useState('');
+
+  /** Per-order member "handled" marks for production (persisted in localStorage). */
+  const memberMarksStorageKey = MEMBER_MARKS_LS_PREFIX + orderId;
+  const [memberHandledMarks, setMemberHandledMarks] = useState<Record<string, boolean>>(() =>
+    loadMemberMarksFromStorage(orderId)
+  );
+
+  useEffect(() => {
+    setMemberHandledMarks(loadMemberMarksFromStorage(orderId));
+  }, [orderId]);
+
+  const toggleMemberHandled = (markKey: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setMemberHandledMarks((prev) => {
+      const next = { ...prev, [markKey]: !prev[markKey] };
+      try {
+        localStorage.setItem(memberMarksStorageKey, JSON.stringify(next));
+      } catch {
+        /* ignore quota */
+      }
+      return next;
+    });
+  };
 
   // Grid type toggle for preview
 
@@ -137,95 +188,13 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
   // Ref to the inner design wrapper (only the elements area, excluding borders/toolbars)
   const designWrapperRef = useRef<HTMLDivElement | null>(null);
 
-  // Draw roll-card elements with Canvas 2D so export matches editor exactly (no html2canvas).
-  const drawRollCardToCanvas = (
+  // Redefine drawRollCardToCanvas as a wrapper to the shared utility
+  const drawRollCardToCanvasLocal = (
     ctx: CanvasRenderingContext2D,
     w: number,
     h: number,
     elements: CanvasElement[],
-  ) => {
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#000000';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(0, 0, w, h);
-
-    const isRollCard = (id: string) =>
-      id.startsWith('el-name-') || id.startsWith('el-group-') || id.startsWith('el-roll-');
-    const sorted = [...elements].filter((el) => isRollCard(el.id)).sort((a, b) => a.zIndex - b.zIndex);
-
-    for (const el of sorted) {
-      if (el.type !== 'text') continue;
-      const content = (el.content || '').trim() || '';
-      const text = el.style?.textTransform === 'uppercase' ? content.toUpperCase() : content;
-      const lines = text.split('\n');
-      const fontFamily = el.style?.fontFamily || 'Arial';
-      const fontSize = (el.style?.fontSize ?? 16) as number;
-      const fontWeight = el.style?.fontWeight || 'bold';
-      const lineHeightVal = (el.style?.lineHeight ?? 1) as number;
-      const align = (el.style?.textAlign || 'center') as CanvasTextAlign;
-      const cx = el.x + el.width / 2;
-
-      ctx.fillStyle = el.style?.color || '#000000';
-      ctx.font = `${fontWeight} ${fontSize}px ${fontFamily}`;
-      ctx.textAlign = align;
-      ctx.globalAlpha = el.opacity ?? 1;
-
-      const isRoll = el.id.startsWith('el-roll-');
-      if (isRoll) {
-        const lineCount = Math.max(lines.length, 1);
-        const sxBase = 1.25;
-        const sx = sxBase;
-
-        const rollRawForFit = (el.content || '').replace(/[\s\n\r]+/g, '');
-        const isPureNumeric = rollRawForFit.length > 0 && /^[0-9]+$/.test(rollRawForFit);
-
-        let fittedFontSize = fontSize;
-
-        // Fit only for non-numeric / alphanumeric roll values.
-        if (!isPureNumeric) {
-          // Allow substantial shrink for long strings so we don't need to change sx.
-          const minFontSize = Math.max(48, Math.round(fontSize * 0.25));
-          const targetPadding = Math.max(2, Math.round(fontSize * 0.015));
-          const availableW = Math.max(1, el.width - targetPadding * 2);
-
-          // Shrink-to-fit: reduce font size until widest line fits the roll box width.
-          for (let iter = 0; iter < 12 && fittedFontSize > minFontSize; iter++) {
-            ctx.font = `${fontWeight} ${fittedFontSize}px ${fontFamily}`;
-            const maxLineWidth = lines.reduce((max, line) => {
-              const w = ctx.measureText(line).width;
-              return Math.max(max, w);
-            }, 0);
-
-            if (maxLineWidth * sxBase <= availableW) break;
-
-            const ratio = availableW / Math.max(1, maxLineWidth * sxBase);
-            fittedFontSize = Math.max(minFontSize, Math.floor(fittedFontSize * ratio * 0.98));
-          }
-        }
-
-        const baseTextHeight = fittedFontSize * lineCount * lineHeightVal;
-        const sy = baseTextHeight > 0 ? (el.height / baseTextHeight) * 0.88 : 1;
-        ctx.save();
-        ctx.translate(cx, el.y);
-        ctx.scale(sx, sy);
-        ctx.textBaseline = 'top';
-        ctx.font = `${fontWeight} ${fittedFontSize}px ${fontFamily}`;
-        for (let i = 0; i < lines.length; i++) {
-          ctx.fillText(lines[i], 0, i * fittedFontSize * lineHeightVal);
-        }
-        ctx.restore();
-      } else {
-        ctx.textBaseline = 'middle';
-        const totalBlockHeight = fontSize * lineHeightVal * lines.length;
-        const startY = el.y + (el.height - totalBlockHeight) / 2 + (fontSize * lineHeightVal) / 2;
-        for (let i = 0; i < lines.length; i++) {
-          ctx.fillText(lines[i], cx, startY + i * fontSize * lineHeightVal);
-        }
-      }
-      ctx.globalAlpha = 1;
-    }
-  };
+  ) => drawRollCardToCanvas(ctx, w, h, elements);
 
   // Download: canvas is already 300 DPI; draw at canvas size and set PNG to 300 DPI.
   const handleDownload300DPI = () => {
@@ -236,7 +205,7 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
     canvas.height = h;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    drawRollCardToCanvas(ctx, w, h, canvasElements);
+    drawRollCardToCanvasLocal(ctx, w, h, canvasElements);
 
     canvas.toBlob(async (rawBlob) => {
       if (!rawBlob) return;
@@ -704,7 +673,18 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
         <TabsContent value="members" className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Members ({order.members.length})</CardTitle>
+              <div className="flex items-center justify-between">
+                <CardTitle>Members ({order.members.length})</CardTitle>
+                <Button 
+                  variant="outline" 
+                  size="sm"
+                  onClick={() => setShowBackPrintModal(true)}
+                  className="flex items-center space-x-2 border-brand-purple text-brand-purple hover:bg-brand-purple/10"
+                >
+                  <Printer className="h-4 w-4" />
+                  <span>Generate All Back Prints</span>
+                </Button>
+              </div>
             </CardHeader>
             <CardContent>
               <Table>
@@ -717,12 +697,22 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                     <TableHead>Size</TableHead>
                     <TableHead>Mobile</TableHead>
                     <TableHead>Joined</TableHead>
+                    <TableHead className="text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {order.members.map((member) => (
+                  {order.members
+                    .filter(member => {
+                      const s = searchTerm.toLowerCase();
+                      return member.name.toLowerCase().includes(s) || 
+                             (member.memberRollNumber || '').toLowerCase().includes(s) || 
+                             (member.phone || '').toLowerCase().includes(s);
+                    })
+                    .map((member) => {
+                    const markKey = memberMarkKey(member);
+                    return (
                     <TableRow
-                      key={member.id}
+                      key={markKey}
                       className="cursor-pointer hover:bg-brand-light transition-colors"
                       onClick={() => {
                         // Navigate to editor
@@ -740,159 +730,23 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                         const groupId = `el-group-${member.id}-${ts}`;
                         const isMemberText = (el: CanvasElement) =>
                           el.id.startsWith('el-name-') || el.id.startsWith('el-roll-') || el.id.startsWith('el-group-');
+                        
                         setCanvasElements(p => {
                           const rest = p.filter(el => !isMemberText(el));
+                          const memberElements = generateRollCardElements(order, member, { width: cw, height: ch }, CANVAS_DPI);
+                          
+                          // Ensure valid z-indices
                           const baseZ = rest.length;
-                          // Name: full width, large font (300 DPI)
-                          const nameY = Math.round(72 * s);
-                          let nameH = Math.round(100 * s);
-                          const rawName = (member.name || 'Name').trim() || 'Name';
-                          const parts = rawName.split(/\s+/);
-                          
-                          let lines: string[] = [];
-                          let currentLine = '';
-                          const maxCharsPerLine = 16; 
-                          
-                          for (const part of parts) {
-                            if (!currentLine) {
-                              currentLine = part;
-                            } else if (currentLine.length + 1 + part.length <= maxCharsPerLine) {
-                              currentLine += ' ' + part;
-                            } else {
-                              lines.push(currentLine);
-                              currentLine = part;
-                            }
-                          }
-                          if (currentLine) lines.push(currentLine);
-                          
-                          // Balance only if 2 lines produced, for example if someone has a 14 char first line
-                          if (lines.length === 2 && parts.length > 2) {
-                             let bestSplit = 1;
-                             let minDiff = Infinity;
-                             for (let i = 1; i < parts.length; i++) {
-                                 const l1 = parts.slice(0, i).join(' ').length;
-                                 const l2 = parts.slice(i).join(' ').length;
-                                 const diff = Math.abs(l1 - l2);
-                                 if (l1 <= 18 && l2 <= 18 && diff < minDiff) {
-                                     minDiff = diff;
-                                     bestSplit = i;
-                                 }
-                             }
-                             if (minDiff !== Infinity) {
-                                 lines = [parts.slice(0, bestSplit).join(' '), parts.slice(bestSplit).join(' ')];
-                             }
-                          }
+                          memberElements.forEach((el, idx) => {
+                            el.zIndex = baseZ + idx;
+                          });
 
-                          let nameContent = lines.join('\n');
-                          const maxLineLen = Math.max(...lines.map(l => l.length));
-                          
-                          const nameBaseSize = Math.round(88 * s);
-                          let nameFontSize = nameBaseSize;
-                          
-                          if (maxLineLen > 12) {
-                            nameFontSize = Math.max(Math.round(44 * s), Math.floor(nameBaseSize * 12 / maxLineLen));
-                          }
-                          
-                          nameH = Math.round(100 * s);
-                          if (lines.length > 1) {
-                            nameH = Math.max(Math.round(120 * s), Math.round(lines.length * nameFontSize * 1.35));
-                          }
-                          const gapAfterName = Math.round(36 * s);
-                          const groupY = nameY + nameH + gapAfterName;
-                          const groupH = Math.round(40 * s);
-                          const gapAfterGroup = Math.round(1 * s);
-                          const rollY = groupY + groupH + gapAfterGroup;
-                          const rollH = ch - rollY - Math.round(8 * s); // rest of page for roll number (no cut-off)
-                          const nameEl: CanvasElement = {
-                            id: nameId,
-                            type: 'text',
-                            x: 0,
-                            y: nameY,
-                            width: cw,
-                            height: nameH,
-                            rotation: 0,
-                            opacity: 1,
-                            content: nameContent,
-                            style: {
-                              fontFamily: 'Arial',
-                              fontSize: nameFontSize,
-                              fontWeight: 'bold',
-                              color: '#000000',
-                              textAlign: 'center',
-                              textTransform: 'uppercase',
-                              letterSpacing: 0,
-                            },
-                            zIndex: baseZ,
-                          };
-                          const groupEl: CanvasElement = {
-                            id: groupId,
-                            type: 'text',
-                            x: marginH,
-                            y: groupY,
-                            width: fullW,
-                            height: groupH,
-                            rotation: 0,
-                            opacity: 1,
-                            content: order.groupName || 'Group Name',
-                            style: {
-                              fontFamily: 'Arial',
-                              fontSize: Math.round(56 * s),
-                              fontWeight: 'bold',
-                              color: '#000000',
-                              textAlign: 'center',
-                              textTransform: 'uppercase',
-                              lineHeight: 1,
-                            },
-                            zIndex: baseZ + 1,
-                          };
-                          const rollRaw = (member.memberRollNumber || 'Roll No').trim() || 'Roll No';
-                          const rollRawCompact = rollRaw.replace(/\s+/g, '');
-                          let rollContent = rollRaw;
-
-                          // Only change line breaking for non-numeric / alphanumeric roll numbers.
-                          // Numeric roll numbers keep the existing mid-slice behavior.
-                          const isPureNumeric = rollRawCompact.length > 0 && /^[0-9]+$/.test(rollRawCompact);
-                          if (!isPureNumeric && rollRaw.length > 4) {
-                            const normalized = rollRaw.replace(/\s+/g, ' ').trim();
-                            const words = normalized.split(' ').filter(Boolean);
-                            if (words.length >= 2) {
-                              // For 3-word strings like "DEPT OF MATHMETICS",
-                              // prefer "DEPT OF" on the first line.
-                              const firstLineCount = words.length === 3 ? 2 : Math.ceil(words.length / 2);
-                              rollContent = `${words.slice(0, firstLineCount).join(' ')}\n${words.slice(firstLineCount).join(' ')}`;
-                            } else {
-                              // No spaces -> fall back to mid slicing.
-                              const mid = Math.ceil(rollRaw.length / 2);
-                              rollContent = `${rollRaw.slice(0, mid)}\n${rollRaw.slice(mid)}`;
-                            }
-                          } else if (isPureNumeric && rollRaw.length > 4) {
-                            const mid = Math.ceil(rollRaw.length / 2);
-                            rollContent = `${rollRaw.slice(0, mid)}\n${rollRaw.slice(mid)}`;
-                          }
-                          const rollEl: CanvasElement = {
-                            id: rollId,
-                            type: 'text',
-                            x: marginH,
-                            y: rollY,
-                            width: fullW,
-                            height: rollH,
-                            rotation: 0,
-                            opacity: 1,
-                            content: rollContent,
-                            style: {
-                              fontFamily: 'Arial',
-                              fontSize: Math.round(160 * s),
-                              fontWeight: 'bold',
-                              color: '#000000',
-                              textAlign: 'center',
-                              textTransform: 'uppercase',
-                              lineHeight: 1,
-                            },
-                            zIndex: baseZ + 2,
-                          };
-                          return [...rest, nameEl, groupEl, rollEl];
+                          return [...rest, ...memberElements];
                         });
-                        setSelectedElements([nameId, groupId, rollId]);
+
+                        const memberElements = generateRollCardElements(order, member, { width: cw, height: ch }, CANVAS_DPI);
+                        const firstId = memberElements[0].id;
+                        setSelectedElements([firstId]); // Select the name element by default
                         setTextContent(member.name || '');
                       }}
                     >
@@ -917,8 +771,23 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                       <TableCell>
                         {format(new Date(member.joinedAt), 'MMM dd')}
                       </TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-8 w-8 p-0"
+                          title="Generate Back Print"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setShowBackPrintModal(true);
+                          }}
+                        >
+                          <Printer className="h-4 w-4 text-brand-purple" />
+                        </Button>
+                      </TableCell>
                     </TableRow>
-                  ))}
+                  );
+                  })}
                 </TableBody>
               </Table>
             </CardContent>
@@ -1031,6 +900,12 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
             </div>
           </Card>
         </TabsContent>
+
+        <BackPrintVariantsModal
+          open={showBackPrintModal}
+          onOpenChange={setShowBackPrintModal}
+          order={order}
+        />
 
         <TabsContent value="editor" className="space-y-6">
           <div className="h-[600px] grid lg:grid-cols-4 gap-3">

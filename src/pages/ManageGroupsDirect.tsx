@@ -12,7 +12,7 @@ import {
 import { adminApi } from '@/services/adminApi';
 import { type GroupRowItem } from '@/services/manageGroupsApi';
 import { manageGroupsApi } from '@/services/manageGroupsApi';
-import { Eye, Users } from 'lucide-react';
+import { Eye, Trash2, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   Tooltip,
@@ -32,6 +32,22 @@ export default function ManageGroupsDirect() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [total, setTotal] = useState(0);
+
+  const handleDelete = async (groupId: string) => {
+    if (!window.confirm('Are you sure you want to delete this group? This action cannot be undone.')) {
+      return;
+    }
+    
+    try {
+      await manageGroupsApi.deleteGroup(groupId);
+      toast.success('Group deleted successfully');
+      setGroups(groups.filter(g => g.id !== groupId));
+      setTotal(prev => prev - 1);
+    } catch (e: unknown) {
+      const err = e as { message?: string };
+      toast.error(err?.message || 'Failed to delete group');
+    }
+  };
 
   useEffect(() => {
     const load = async () => {
@@ -134,13 +150,13 @@ export default function ManageGroupsDirect() {
                         </div>
                       </TableCell>
                       <TableCell className="px-5 py-4 text-center">
-                        <span className="inline-flex items-center justify-center w-8 h-8 rounded-full text-xs font-bold bg-brand-light text-brand-purple">
-                          {g.membersJoined}
+                        <span className="inline-flex items-center justify-center px-2.5 h-8 rounded-full text-xs font-bold bg-brand-light text-brand-purple">
+                          {g.membersJoined} / {g.totalMembers}
                         </span>
                       </TableCell>
                       <TableCell className="px-5 py-4 text-center text-xs text-slate-500 whitespace-nowrap">
                         {g.createdAt
-                          ? format(new Date(g.createdAt), 'MMM dd, yyyy')
+                          ? format(new Date(g.createdAt), 'MMM dd, yyyy h:mm a')
                           : '—'}
                       </TableCell>
                       <TableCell className="px-5 py-4 text-right">
@@ -157,6 +173,21 @@ export default function ManageGroupsDirect() {
                               </Button>
                             </TooltipTrigger>
                             <TooltipContent side="left">View Group Members</TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                        <TooltipProvider>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="p-2 rounded-lg text-slate-400 hover:text-brand-purple hover:bg-brand-light transition-all h-8 w-8"
+                                onClick={() => handleDelete(g.id)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent side="left">Delete Group</TooltipContent>
                           </Tooltip>
                         </TooltipProvider>
                       </TableCell>

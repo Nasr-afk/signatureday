@@ -113,13 +113,14 @@ export const OrdersTable: React.FC = () => {
                       onCheckedChange={handleSelectAll}
                     />
                   </TableHead>
-                  <TableHead className="px-3 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Order ID</TableHead>
+                  <TableHead className="w-32 px-3 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Order ID</TableHead>
                   <TableHead className="px-3 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Customer</TableHead>
-                  <TableHead className="px-3 py-3 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">Members</TableHead>
-                  <TableHead className="px-3 py-3 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</TableHead>
-                  <TableHead className="px-3 py-3 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">Payment</TableHead>
-                  <TableHead className="px-3 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Created</TableHead>
-                  <TableHead className="px-3 py-3 text-right text-xs font-semibold text-slate-500 uppercase tracking-wider">Actions</TableHead>
+                  <TableHead className="w-24 px-3 py-3 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">Members</TableHead>
+                  <TableHead className="w-32 px-3 py-3 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</TableHead>
+                  <TableHead className="w-24 px-3 py-3 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">Payment</TableHead>
+                  <TableHead className="w-32 px-3 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Created</TableHead>
+                  <TableHead className="w-16 px-3 py-3 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">View</TableHead>
+                  <TableHead className="w-16 px-3 py-3 text-right text-xs font-semibold text-slate-500 uppercase tracking-wider">Delete</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody className="divide-y divide-slate-50 bg-white">
@@ -141,7 +142,7 @@ export const OrdersTable: React.FC = () => {
                           <div className="w-8 h-8 rounded-full bg-brand-light text-brand-purple flex items-center justify-center text-xs font-bold flex-shrink-0">
                             {order.shipping.name[0]?.toUpperCase() || '?'}
                           </div>
-                          <div className="min-w-0 max-w-[160px] sm:max-w-[200px]">
+                          <div className="min-w-0 flex-1">
                             <p className="text-sm font-semibold text-slate-800 truncate">{order.shipping.name}</p>
                             <p className="text-[11px] text-slate-400 mt-0.5 truncate">{order.shipping.email}</p>
                           </div>
@@ -186,17 +187,19 @@ export const OrdersTable: React.FC = () => {
                       <TableCell className="px-3 py-3 text-left text-xs text-slate-500 font-medium whitespace-nowrap">
                         {format(new Date(order.createdAt), 'MMM dd, yy')}
                       </TableCell>
+                      <TableCell className="px-3 py-3 text-center">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-brand-purple hover:bg-brand-light transition-all h-7 w-7"
+                          onClick={() => openOrderTab(order.id)}
+                          title="View order details"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                        </Button>
+                      </TableCell>
                       <TableCell className="px-3 py-3 text-right">
                         <div className="flex items-center justify-end">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-brand-purple hover:bg-brand-light transition-all h-7 w-7"
-                            onClick={() => openOrderTab(order.id)}
-                            title="View order details"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </Button>
                           <AlertDialog>
                             <AlertDialogTrigger asChild>
                               <Button
@@ -233,7 +236,7 @@ export const OrdersTable: React.FC = () => {
                 ))}
                 {(orders.length === 0 || currentPage >= Math.ceil(orderCount / pageSize) || orderCount === 0) && (
                   <TableRow className="hover:bg-transparent border-0">
-                    <TableCell colSpan={8} className="py-12 text-center border-0">
+                    <TableCell colSpan={9} className="py-12 text-center border-0">
                       <div className="flex flex-col items-center gap-2">
                         <div className="w-10 h-10 rounded-full bg-slate-50 flex items-center justify-center border border-slate-100">
                           <ClipboardList className="w-5 h-5 text-slate-400" />

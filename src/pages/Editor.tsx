@@ -799,8 +799,8 @@ const Editor = () => {
                         {group.members.length === group.totalMembers
                           ? 'Showing complete grid'
                           : showCurrentMembers
-                            ? `Viewing current grid(${group.members.length})`
-                            : `Viewing expected grid(${group.totalMembers})`}
+                            ? `View ${group.totalMembers} Members`
+                            : `View ${unpaidMembers.length} Members`}
                       </Button>
                     </div>
                   </CardHeader>
@@ -828,11 +828,6 @@ const Editor = () => {
                               >
                                 <ChevronRight className="h-6 w-6 text-gray-700" />
                               </Button>
-                            </div>
-                            <div className="absolute top-4 right-4 z-10">
-                              <span className="px-3 py-1 bg-white/90 backdrop-blur rounded-full text-xs font-semibold uppercase tracking-wider text-gray-600 border border-gray-100">
-                                {displayTemplate === 'hexagonal' ? 'Hexagon' : displayTemplate}
-                              </span>
                             </div>
                           </>
                         )}

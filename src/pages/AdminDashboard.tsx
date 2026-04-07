@@ -95,6 +95,7 @@ export default function AdminDashboard() {
               className="border border-slate-200 rounded-md px-3 py-1.5 text-sm bg-white shadow-sm focus:ring-2 focus:ring-brand-purple transition-all outline-none"
               aria-label="Select timeframe"
             >
+              {/* <option value="24h">Last 24 hours</option> */}
               <option value="7d">Last 7 days</option>
               <option value="30d">Last 1 month</option>
               <option value="120d">Last 4 months</option>

@@ -1,6 +1,6 @@
 
 import React, { useState } from 'react';
-import { Download, Eye, CheckSquare, Square } from 'lucide-react';
+import { Download, Eye, CheckSquare, Square, CheckCircle2, AlertCircle, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -57,7 +57,10 @@ interface CenterVariantsGalleryProps {
   order?: Order;
   variants: GridVariant[];
   renderedImages: Record<string, string>;
+  downloadStatuses?: Record<string, 'idle' | 'downloading' | 'success' | 'error'>;
+  isDownloading?: boolean;
   onDownloadSelected: (variantIds: string[]) => void;
+  onDownloadFailed?: () => void;
   onDownloadAll: () => void;
   onPreview: (variant: GridVariant) => void;
 }
@@ -66,7 +69,10 @@ export const CenterVariantsGallery: React.FC<CenterVariantsGalleryProps> = ({
   order,
   variants,
   renderedImages,
+  downloadStatuses = {},
+  isDownloading = false,
   onDownloadSelected,
+  onDownloadFailed,
   onDownloadAll,
   onPreview,
 }) => {
@@ -193,47 +199,71 @@ export const CenterVariantsGallery: React.FC<CenterVariantsGalleryProps> = ({
 
   const previewRawUrl = previewVariant ? renderedImages[previewVariant.id] : undefined;
   const previewSafeUrl = cloudinarySafeUrl(previewRawUrl);
-  if (previewVariant && previewRawUrl && previewSafeUrl && previewSafeUrl !== previewRawUrl) {
-    console.debug('[CenterVariantsGallery] preview RAW/SAFE', {
-      id: previewVariant.id,
-      raw: previewRawUrl,
-      safe: previewSafeUrl,
-    });
-  }
+  const successCount = Object.values(downloadStatuses).filter(s => s === 'success').length;
+  const errorCount = Object.values(downloadStatuses).filter(s => s === 'error').length;
 
   return (
     <div className="space-y-4">
       {/* Header Actions */}
       <div className="flex items-center justify-between">
-        <div className="flex items-center space-x-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleSelectAll}
-            className="flex items-center space-x-2"
-          >
-            {selectedVariants.length === variants.length ? (
-              <CheckSquare className="h-4 w-4" />
-            ) : (
-              <Square className="h-4 w-4" />
-            )}
-            <span>Select All ({variants.length})</span>
-          </Button>
-          <span className="text-sm text-muted-foreground">
-            {selectedVariants.length} of {variants.length} selected
+        <div className="flex flex-col space-y-1">
+          <div className="flex items-center space-x-3">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleSelectAll}
+              className="flex items-center space-x-2"
+            >
+              {selectedVariants.length === variants.length ? (
+                <CheckSquare className="h-4 w-4" />
+              ) : (
+                <Square className="h-4 w-4" />
+              )}
+              <span>Select All ({variants.length})</span>
+            </Button>
+            <div className="flex items-center space-x-3 text-sm font-medium">
+              <span className="flex items-center text-green-600">
+                <CheckCircle2 className="w-4 h-4 mr-1" />
+                {successCount} Downloaded
+              </span>
+              {errorCount > 0 && (
+                <span className="flex items-center text-red-600">
+                  <AlertCircle className="w-4 h-4 mr-1" />
+                  {errorCount} Failed
+                </span>
+              )}
+            </div>
+          </div>
+          <span className="text-xs text-muted-foreground ml-1">
+            {selectedVariants.length} of {variants.length} selected ({successCount} Downloaded, {errorCount} Failed)
           </span>
         </div>
 
         <div className="flex items-center space-x-2">
+          {errorCount > 0 && (
+            <Button
+              variant="outline"
+              onClick={onDownloadFailed}
+              disabled={isDownloading}
+              className="text-red-600 border-red-200 hover:bg-red-50"
+            >
+              <RefreshCw className={`h-4 w-4 mr-2 ${isDownloading ? 'animate-spin' : ''}`} />
+              Download Failed ({errorCount})
+            </Button>
+          )}
           <Button
             variant="outline"
             onClick={() => onDownloadSelected(selectedVariants)}
-            disabled={selectedVariants.length === 0}
+            disabled={selectedVariants.length === 0 || isDownloading}
           >
             <Download className="h-4 w-4 mr-2" />
             Download Selected ({selectedVariants.length})
           </Button>
-          <Button onClick={onDownloadAll}>
+          <Button 
+            onClick={onDownloadAll} 
+            disabled={isDownloading}
+            className="bg-brand-purple hover:bg-brand-purple/90"
+          >
             <Download className="h-4 w-4 mr-2" />
             Download All
           </Button>
@@ -246,19 +276,21 @@ export const CenterVariantsGallery: React.FC<CenterVariantsGalleryProps> = ({
           const imageData = renderedImages[variant.id];
 
           const isSelected = selectedVariants.includes(variant.id);
+          const downloadStatus = downloadStatuses[variant.id] || 'idle';
           const safeImageData = cloudinarySafeUrl(imageData);
-          if (imageData && safeImageData && safeImageData !== imageData) {
-            console.debug('[CenterVariantsGallery] gallery RAW/SAFE', {
-              id: variant.id,
-              raw: imageData,
-              safe: safeImageData,
-            });
-          }
+
+          const cardStyles = {
+            success: 'ring-2 ring-green-500 bg-green-50/30',
+            error: 'ring-2 ring-red-500 bg-red-50/30',
+            downloading: 'ring-2 ring-blue-500 animate-pulse',
+            idle: isSelected ? 'ring-2 ring-primary' : ''
+          };
 
           return (
-            <Card key={variant.id} className={`relative overflow-hidden transition-all ${isSelected ? 'ring-2 ring-primary' : ''}`}>
+            <Card key={variant.id} className={`relative overflow-hidden transition-all ${cardStyles[downloadStatus]}`}>
               <CardContent className="p-2">
                 <div className="aspect-[21/27.5] relative bg-white rounded">
+
                   {useLiveSquarePreview && order ? (
                     <div className="w-full h-full overflow-hidden rounded bg-white flex items-center justify-center">
                       <div className="scale-[0.62] origin-center">
@@ -277,6 +309,52 @@ export const CenterVariantsGallery: React.FC<CenterVariantsGalleryProps> = ({
                       alt={`Variant with ${variant.centerMember.name} in center`}
                       className="w-full h-full object-contain rounded"
                     />
+
+                  {imageData ? (
+                    <>
+                      <img
+                        src={safeImageData}
+                        data-raw-src={imageData}
+                        onError={handleImgError}
+                        alt={`Variant with ${variant.centerMember.name} in center`}
+                        className={`w-full h-full object-contain rounded transition-opacity ${downloadStatus === 'downloading' ? 'opacity-50' : 'opacity-100'}`}
+                      />
+
+                      {/* Status Overlay */}
+                      {downloadStatus === 'success' && (
+                        <div className="absolute inset-0 flex items-center justify-center bg-green-500/10 pointer-events-none">
+                          <div className="bg-white/90 px-2 py-1 rounded-full flex items-center shadow-sm">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-green-600 mr-1" />
+                            <span className="text-[10px] font-bold text-green-600 uppercase">Downloaded</span>
+                          </div>
+                        </div>
+                      )}
+
+                      {downloadStatus === 'error' && (
+                        <div
+                          className="absolute inset-0 flex items-center justify-center bg-red-500/10 cursor-pointer"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!isDownloading) onDownloadSelected([variant.id]);
+                          }}
+                        >
+                          <div className="bg-white/90 px-2 py-1 rounded-full flex items-center shadow-sm hover:bg-red-50 transition-colors">
+                            <RefreshCw className="w-3.5 h-3.5 text-red-600 mr-1" />
+                            <span className="text-[10px] font-bold text-red-600 uppercase">Retry</span>
+                          </div>
+                        </div>
+                      )}
+
+                      {downloadStatus === 'downloading' && (
+                        <div className="absolute inset-0 flex items-center justify-center bg-blue-500/5">
+                          <div className="bg-white/90 px-2 py-1 rounded-full flex items-center shadow-sm">
+                            <RefreshCw className="w-3.5 h-3.5 text-blue-600 mr-1 animate-spin" />
+                            <span className="text-[10px] font-bold text-blue-600 uppercase">Downloading...</span>
+                          </div>
+                        </div>
+                      )}
+                    </>
+
                   ) : (
                     <div className="w-full h-full bg-muted animate-pulse rounded flex items-center justify-center">
                       <span className="text-sm text-muted-foreground">Rendering...</span>
@@ -298,7 +376,10 @@ export const CenterVariantsGallery: React.FC<CenterVariantsGalleryProps> = ({
                       <Button
                         size="sm"
                         variant="secondary"
-                        onClick={() => handlePreviewVariant(variant)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handlePreviewVariant(variant);
+                        }}
                         className="h-8 w-8 p-0 bg-white/80 backdrop-blur-sm"
                       >
                         <Eye className="h-4 w-4" />
@@ -306,10 +387,18 @@ export const CenterVariantsGallery: React.FC<CenterVariantsGalleryProps> = ({
                       <Button
                         size="sm"
                         variant="secondary"
-                        onClick={() => handleDownloadSingle(variant.id)}
-                        className="h-8 w-8 p-0 bg-white/80 backdrop-blur-sm"
+                        disabled={isDownloading}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDownloadSingle(variant.id);
+                        }}
+                        className={`h-8 w-8 p-0 bg-white/80 backdrop-blur-sm ${downloadStatus === 'success' ? 'text-green-600' : downloadStatus === 'error' ? 'text-red-600' : ''}`}
                       >
-                        <Download className="h-4 w-4" />
+                        {downloadStatus === 'downloading' ? (
+                          <RefreshCw className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Download className="h-4 w-4" />
+                        )}
                       </Button>
                     </div>
                   )}

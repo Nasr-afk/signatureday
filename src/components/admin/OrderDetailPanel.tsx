@@ -672,33 +672,6 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
 
         <TabsContent value="members" className="space-y-6">
           <Card>
-<<<<<<< Updated upstream
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
-              <CardTitle className="text-xl font-bold">
-                Members ({order.members.filter(m => {
-                  const s = searchTerm.toLowerCase();
-                  return m.name.toLowerCase().includes(s) || 
-                         (m.memberRollNumber || '').toLowerCase().includes(s) || 
-                         (m.phone || '').toLowerCase().includes(s);
-                }).length})
-              </CardTitle>
-              <div className="relative w-72">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                <Input
-                  placeholder="Search by name, roll no, or phone..."
-                  className="pl-9 pr-8 bg-slate-50/50 border-slate-200 focus-visible:ring-brand-purple rounded-lg"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                />
-                {searchTerm && (
-                  <button
-                    onClick={() => setSearchTerm('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                )}
-=======
             <CardHeader>
               <div className="flex items-center justify-between">
                 <CardTitle>Members ({order.members.length})</CardTitle>
@@ -711,7 +684,6 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                   <Printer className="h-4 w-4" />
                   <span>Generate All Back Prints</span>
                 </Button>
->>>>>>> Stashed changes
               </div>
             </CardHeader>
             <CardContent>
@@ -725,13 +697,7 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                     <TableHead>Size</TableHead>
                     <TableHead>Mobile</TableHead>
                     <TableHead>Joined</TableHead>
-<<<<<<< Updated upstream
-                    <TableHead className="w-14 text-center">
-                      <span className="sr-only">Marked for production</span>
-                    </TableHead>
-=======
                     <TableHead className="text-right">Action</TableHead>
->>>>>>> Stashed changes
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -805,26 +771,6 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                       <TableCell>
                         {format(new Date(member.joinedAt), 'MMM dd')}
                       </TableCell>
-<<<<<<< Updated upstream
-                      <TableCell className="text-center w-14" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          aria-label={memberHandledMarks[markKey] ? 'Unmark member' : 'Mark member handled'}
-                          aria-pressed={!!memberHandledMarks[markKey]}
-                          onClick={(e) => toggleMemberHandled(markKey, e)}
-                          className={cn(
-                            'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors',
-                            'focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-purple focus-visible:ring-offset-1',
-                            memberHandledMarks[markKey]
-                              ? 'border-brand-purple bg-brand-purple text-white shadow-sm'
-                              : 'border-slate-300 bg-white hover:border-brand-purple/40'
-                          )}
-                        >
-                          {memberHandledMarks[markKey] ? (
-                            <Check className="h-3.5 w-3.5" strokeWidth={3} />
-                          ) : null}
-                        </button>
-=======
                       <TableCell className="text-right">
                         <Button
                           variant="ghost"
@@ -838,7 +784,6 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                         >
                           <Printer className="h-4 w-4 text-brand-purple" />
                         </Button>
->>>>>>> Stashed changes
                       </TableCell>
                     </TableRow>
                   );

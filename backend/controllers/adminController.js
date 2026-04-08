@@ -611,7 +611,7 @@ export const listAmbassadorGroupsAdmin = async (req, res) => {
 
     const userIds = [...new Set(items.map((g) => g.createdByUserId).filter(Boolean))];
     const users = await User.find({ _id: { $in: userIds } })
-      .select('name email')
+      .select('name email phone')
       .lean();
     const userMap = new Map(users.map((u) => [u._id.toString(), u]));
 
@@ -625,7 +625,7 @@ export const listAmbassadorGroupsAdmin = async (req, res) => {
         groupLink: `${origin}/editor/${g._id}`,
         creatorName: creator?.name ?? g.name ?? '—',
         creatorEmail: creator?.email ?? '—',
-        creatorPhone: g.phone ?? '—',
+        creatorPhone: g.phone || creator?.phone || '—',
         membersJoined: Array.isArray(g.members) ? g.members.length : 0,
         createdAt: g.createdAt
       };
@@ -666,7 +666,7 @@ export const listDirectGroups = async (req, res) => {
 
     const userIds = [...new Set(items.map((g) => g.createdByUserId).filter(Boolean))];
     const users = await User.find({ _id: { $in: userIds } })
-      .select('name email')
+      .select('name email phone')
       .lean();
     const userMap = new Map(users.map((u) => [u._id.toString(), u]));
 
@@ -680,7 +680,7 @@ export const listDirectGroups = async (req, res) => {
         groupLink: `${origin}/editor/${g._id}`,
         creatorName: creator?.name ?? g.name ?? '—',
         creatorEmail: creator?.email ?? '—',
-        creatorPhone: g.phone ?? '—',
+        creatorPhone: g.phone || creator?.phone || '—',
         membersJoined: Array.isArray(g.members) ? g.members.length : 0,
         totalMembers: g.totalMembers || 0,
         createdAt: g.createdAt

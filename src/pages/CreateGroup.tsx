@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
-import { ArrowLeft, Users, Calendar, Hash, Layout, Type, Sparkles, Camera, Rocket, Heart } from "lucide-react";
+import { ArrowLeft, Users, Calendar, Hash, Layout, Type, Sparkles, Camera, Rocket, Heart, Phone } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link, useNavigate } from "react-router-dom";
 import { useCollage, GridTemplate } from "@/context/CollageContext";
@@ -86,6 +86,7 @@ const CreateGroup = () => {
     name: "",
     yearOfPassing: "",
     totalMembers: "",
+    phone: "",
     gridTemplate: "square" as GridTemplate,
     logoFile: null as File | null,
     logoPreview: "",
@@ -145,6 +146,7 @@ const CreateGroup = () => {
         name: formData.name,
         yearOfPassing: formData.yearOfPassing,
         totalMembers: membersNum,
+        phone: formData.phone,
         gridTemplate: formData.gridTemplate,
         ...(referralCode ? { referralCode } : {})
       });
@@ -222,7 +224,7 @@ const CreateGroup = () => {
     loadComponentByNumber(n);
   };
 
-  const isValidForm = formData.name && formData.yearOfPassing && formData.totalMembers && parseInt(formData.totalMembers) > 0;
+  const isValidForm = formData.name && formData.yearOfPassing && formData.phone && formData.totalMembers && parseInt(formData.totalMembers) > 0;
 
   return (
     <div className="min-h-screen max-w-8xl mx-auto p-3 sm:p-4 md:p-6 lg:p-8 relative">
@@ -348,6 +350,27 @@ const CreateGroup = () => {
                     placeholder="How many members in your squad? 👥"
                     required
                     className="w-full bg-white/50 backdrop-blur-sm border-yellow-100 focus:border-yellow-300 focus:ring-yellow-200 transition-all duration-300"
+                  />
+                </motion.div>
+
+                <motion.div
+                  className="space-y-3"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.55 }}
+                >
+                  <Label htmlFor="phone" className="flex items-center text-base font-medium text-gray-700">
+                    <Phone className="mr-2 h-5 w-5 text-blue-500" />
+                    Phone Number
+                  </Label>
+                  <Input
+                    id="guide-phone"
+                    type="tel"
+                    placeholder="Enter your phone number 📱"
+                    value={formData.phone}
+                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                    required
+                    className="w-full bg-white/50 backdrop-blur-sm border-blue-100 focus:border-blue-300 focus:ring-blue-200 transition-all duration-300"
                   />
                 </motion.div>
 

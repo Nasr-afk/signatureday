@@ -1,7 +1,7 @@
 import React, { useRef, useState, useEffect, useMemo, Suspense, lazy } from 'react';
 import { toast } from 'sonner';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from './ui/card';
-import { ArrowLeft, Users, Calendar, Hash, Layout, Type, AlertCircle, Sparkles, Camera, Rocket, Heart, Download, Drama, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, Users, Calendar, Hash, Layout, Type, AlertCircle, Sparkles, Camera, Rocket, Heart, Download, Drama, ChevronLeft, ChevronRight, Phone } from "lucide-react";
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
@@ -207,6 +207,7 @@ interface FormErrors {
   name?: string;
   yearOfPassing?: string;
   totalMembers?: string;
+  phone?: string;
 }
 
 interface ValidationResult {
@@ -230,6 +231,7 @@ const GridBoard = () => {
     name: "",
     yearOfPassing: "",
     totalMembers: "",
+    phone: "",
     gridTemplate: "square" as GridTemplate,
     logoFile: null as File | null,
     logoPreview: "",
@@ -501,6 +503,7 @@ const GridBoard = () => {
         name: formData.name.trim(),
         yearOfPassing: formData.yearOfPassing.trim(),
         totalMembers: parseInt(formData.totalMembers),
+        phone: formData.phone.trim(),
         layoutMode,
         gridTemplate
       };
@@ -917,6 +920,21 @@ const GridBoard = () => {
                     {formErrors.totalMembers}
                   </motion.p>
                 )}
+              </div>
+
+              <div className="space-y-3">
+                <Label htmlFor="gb-step-phone" className="flex items-center text-base font-medium text-gray-700">
+                  <Phone className="mr-2 h-5 w-5 text-blue-500" />
+                  Phone Number
+                </Label>
+                <Input
+                  id="gb-step-phone"
+                  type="tel"
+                  placeholder="Enter your phone number 📱"
+                  value={formData.phone}
+                  onChange={(e) => setFormData(prev => ({ ...prev, phone: e.target.value }))}
+                  className="w-full min-h-[42px] text-base bg-white/50 backdrop-blur-sm border-blue-100 focus:border-blue-300 focus-visible:ring-0 focus-visible:ring-offset-0"
+                />
               </div>
 
               <div className="space-y-3">

@@ -29,7 +29,7 @@ export const createGroup = async (req, res) => {
       return res.status(400).json({ errors: errors.array() });
     }
 
-    const { name, yearOfPassing, totalMembers, gridTemplate, layoutMode } = req.body;
+    const { name, yearOfPassing, totalMembers, gridTemplate, layoutMode, phone } = req.body;
     console.log('[DEBUG] createGroup req.body:', JSON.stringify(req.body, null, 2));
 
     // Resolve referral based on (in order of priority):
@@ -77,6 +77,7 @@ export const createGroup = async (req, res) => {
       totalMembers,
       gridTemplate: gridTemplate || 'square',
       layoutMode: layoutMode || 'voting',
+      phone,
       members: [],
       ambassadorId: ambassadorId || null, // Explicitly set to null if no ambassador
       referralCode: resolvedReferralCode || currentUser?.referredBy || null, // Persist referral used for this group

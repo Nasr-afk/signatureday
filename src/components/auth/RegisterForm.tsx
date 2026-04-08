@@ -151,7 +151,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onToggleMode }) => {
     <Card className="w-full max-w-md border-none shadow-2xl bg-white/95 backdrop-blur-md rounded-3xl">
       <CardHeader className="text-center pb-4">
         <CardTitle className="text-2xl font-heading bg-gradient-to-r from-purple-600 to-pink-600 text-transparent bg-clip-text">
-          Register
+          Sponsor
         </CardTitle>
         <CardDescription className="text-slate-500">Create a new account</CardDescription>
       </CardHeader>

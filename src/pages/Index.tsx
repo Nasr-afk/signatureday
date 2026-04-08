@@ -476,6 +476,31 @@ const Index = () => {
           </div>
         </section>
 
+        {/* Featured video */}
+        <section className="container mx-auto px-4 pb-16 lg:pb-20" aria-labelledby="home-video-heading">
+          <div className="max-w-4xl mx-auto space-y-4">
+            <div className="text-center">
+              <h2 id="home-video-heading" className="text-xl sm:text-2xl font-heading bg-gradient-to-r from-purple-600 via-pink-600 to-yellow-600 text-transparent bg-clip-text">
+                See how it works
+              </h2>
+              <p className="text-sm text-muted-foreground mt-1">
+                Watch a quick walkthrough of Signature Day T-Shirt
+              </p>
+            </div>
+            <div className="relative w-full overflow-hidden rounded-2xl border border-purple-100/80 bg-black/5 shadow-xl shadow-purple-500/10 aspect-video">
+              <iframe
+                className="absolute inset-0 h-full w-full"
+                src="https://www.youtube.com/embed/o67vcLwbSnY?si=FP7zzg7xrdf8Co47"
+                title="YouTube video player"
+                frameBorder={0}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                referrerPolicy="strict-origin-when-cross-origin"
+                allowFullScreen
+              />
+            </div>
+          </div>
+        </section>
+
         {/* How It Works */}
         {/* <section id="how-it-works" className="container mx-auto px-4 py-16 lg:py-24 bg-gradient-to-b from-transparent to-purple-50/30">
           <motion.div 

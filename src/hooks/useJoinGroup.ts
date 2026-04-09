@@ -254,7 +254,7 @@ export const useJoinGroup = (groupId: string | undefined) => {
         // If we have a user session, check if it matches the group owner
         if (user.id === creatorId) {
           isLeaderLocal = true;
-          await updateUser({ groupId, isLeader: true });
+          await updateUser({ groupId, isLeader: true, phone: verifiedPhone || undefined });
         }
       }
 
@@ -349,6 +349,26 @@ export const useJoinGroup = (groupId: string | undefined) => {
     setMemberData((prev) => (prev.vote === lockedVote ? prev : { ...prev, vote: lockedVote }));
   }, [group?.id, group?.layoutMode, group?.gridTemplate]);
 
+  const isThisGroupLeader = useMemo(() => {
+    if (!user || !group) return false;
+    const creatorId = group.leaderId || (group as any).createdByUserId;
+    return (user.isLeader && user.groupId === groupId) || (user.id === creatorId);
+  }, [user, group, groupId]);
+
+  // Auto-verify if the user is the leader and already has a phone
+  useEffect(() => {
+    const sessionPhone = sessionStorage.getItem('lastCreatedGroupPhone');
+    const phoneToUse = user?.phone || sessionPhone;
+
+    if (isThisGroupLeader && phoneToUse) {
+      if (!isPhoneVerified) {
+        setPhoneInput(phoneToUse);
+        setVerifiedPhone(phoneToUse);
+        setIsPhoneVerified(true);
+      }
+    }
+  }, [isThisGroupLeader, user?.phone, isPhoneVerified]);
+
   useEffect(() => () => {
     if (lastObjectUrlRef.current) {
       URL.revokeObjectURL(lastObjectUrlRef.current);
@@ -377,6 +397,7 @@ export const useJoinGroup = (groupId: string | undefined) => {
     isPhoneVerified,
     setIsPhoneVerified,
     onPhoneVerified: handlePhoneVerified,
-    joinPricing
+    joinPricing,
+    isThisGroupLeader
   };
 };

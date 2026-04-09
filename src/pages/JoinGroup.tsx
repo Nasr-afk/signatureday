@@ -11,6 +11,7 @@ import { useJoinGroup } from "@/hooks/useJoinGroup";
 import { useAuth } from "@/context/AuthContext";
 import { getAvailableTemplates, getInitialTemplateIndex } from "@/lib/templateUtils";
 import { MemberPhotoCropper } from "@/components/MemberPhotoCropper";
+import { cn } from "@/lib/utils";
 
 // Subtle animated background to match GridBoard/Dashboard look
 const AnimatedBackground = () => (
@@ -30,7 +31,7 @@ const GridPreview = lazy(() =>
 const JoinGroup = () => {
   const { groupId } = useParams<{ groupId: string }>();
   const { user } = useAuth();
-  const isLeader = user?.isLeader ?? false;
+
   const {
     memberData,
     errors,
@@ -49,7 +50,8 @@ const JoinGroup = () => {
     isProcessingPayment,
     isPhoneVerified,
     onPhoneVerified,
-    joinPricing
+    joinPricing,
+    isThisGroupLeader
   } = useJoinGroup(groupId);
 
   const photoInputRef = useRef<HTMLInputElement | null>(null);
@@ -138,7 +140,7 @@ const JoinGroup = () => {
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center mb-6 sm:mb-8 space-y-3 sm:space-y-0" key="header">
           {/* Hide Back to Home for leaders - they should complete joining first */}
-          {!isLeader && (
+          {!isThisGroupLeader && (
             <Link to="/" key="back-link">
               <Button variant="ghost" size="sm" className="mr-0 sm:mr-4 w-fit text-gray-700">
                 <ArrowLeft className="h-4 w-4 mr-2" />
@@ -202,12 +204,34 @@ const JoinGroup = () => {
                 </CardHeader>
                 <CardContent className="pt-0">
                   <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
-                    <PhoneOtpWidgetIndia
-                      purpose="joinGroup"
-                      onVerified={(phone10) => onPhoneVerified('+91' + phone10)}
-                      className="bg-slate-50/70"
-                      disabled={isSubmitting || isProcessingPayment}
-                    />
+                    {isThisGroupLeader ? (
+                      <div className={cn(
+                        "p-4 rounded-xl flex items-center gap-3 animate-fadeIn transition-all",
+                        isPhoneVerified ? "bg-green-50/50 border border-green-100" : "bg-amber-50/50 border border-amber-100"
+                      )}>
+                        <div className={cn(
+                          "w-8 h-8 rounded-full flex items-center justify-center transition-colors",
+                          isPhoneVerified ? "bg-green-100 text-green-600" : "bg-amber-100 text-amber-600"
+                        )}>
+                          {isPhoneVerified ? <CheckCircle className="h-5 w-5" /> : <div className="w-4 h-4 border-2 border-t-transparent border-amber-600 rounded-full animate-spin" />}
+                        </div>
+                        <div>
+                          <p className={cn("text-sm font-semibold", isPhoneVerified ? "text-green-800" : "text-amber-800")}>
+                            {isPhoneVerified ? "Phone Verified" : "Verifying Phone..."}
+                          </p>
+                          <p className={cn("text-xs", isPhoneVerified ? "text-green-600" : "text-amber-600")}>
+                            {isPhoneVerified ? "Verified from group creation" : "Checking your group status..."}
+                          </p>
+                        </div>
+                      </div>
+                    ) : (
+                      <PhoneOtpWidgetIndia
+                        purpose="joinGroup"
+                        onVerified={(phone10) => onPhoneVerified('+91' + phone10)}
+                        className="bg-slate-50/70"
+                        disabled={isSubmitting || isProcessingPayment}
+                      />
+                    )}
 
                     <div className="space-y-2">
                       <Label htmlFor="memberName" className="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-1 sm:space-y-0">

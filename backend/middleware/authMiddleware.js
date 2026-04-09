@@ -68,3 +68,31 @@ export const belongsToGroup = (req, res, next) => {
 };
 
 
+/**
+ * Optional authentication - attaches user to req.user if token is present, 
+ * but does not reject the request if it's not.
+ */
+export const authIfPresent = async (req, res, next) => {
+  let token;
+
+  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
+    token = req.headers.authorization.split(' ')[1];
+  }
+
+  if (!token && req.cookies) {
+    token = req.cookies.token || req.cookies.jwt || null;
+  }
+
+  if (!token) {
+    return next();
+  }
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your_jwt_secret_key_change_in_production');
+    req.user = await User.findById(decoded.id).select('-password');
+    next();
+  } catch (error) {
+    // Silent fail for optional auth
+    next();
+  }
+};

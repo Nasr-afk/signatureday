@@ -100,7 +100,8 @@ export default function ManageGroupsDirect() {
                   <TableHead className="px-5 py-3.5 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Group Leader</TableHead>
                   <TableHead className="px-5 py-3.5 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">Members</TableHead>
                   <TableHead className="px-5 py-3.5 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">Created At</TableHead>
-                  <TableHead className="px-5 py-3.5 text-right text-xs font-semibold text-slate-500 uppercase tracking-wider">Action</TableHead>
+                  <TableHead className="px-5 py-3.5 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider w-16">View</TableHead>
+                  <TableHead className="px-5 py-3.5 text-right text-xs font-semibold text-slate-500 uppercase tracking-wider w-16 pr-10">Delete</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody className="divide-y divide-slate-50 bg-white">
@@ -159,7 +160,7 @@ export default function ManageGroupsDirect() {
                           ? format(new Date(g.createdAt), 'MMM dd, yyyy h:mm a')
                           : '—'}
                       </TableCell>
-                      <TableCell className="px-5 py-4 text-right">
+                      <TableCell className="px-5 py-4 text-center">
                         <TooltipProvider>
                           <Tooltip>
                             <TooltipTrigger asChild>
@@ -169,12 +170,14 @@ export default function ManageGroupsDirect() {
                                 className="p-2 rounded-lg text-slate-400 hover:text-brand-purple hover:bg-brand-light transition-all h-8 w-8"
                                 onClick={() => navigate(`/admin/manage-groups/group/${g.id}`)}
                               >
-                                <Users className="h-4 w-4" />
+                                <Eye className="h-4 w-4" />
                               </Button>
                             </TooltipTrigger>
                             <TooltipContent side="left">View Group Members</TooltipContent>
                           </Tooltip>
                         </TooltipProvider>
+                      </TableCell>
+                      <TableCell className="px-5 py-4 text-right pr-10">
                         <TooltipProvider>
                           <Tooltip>
                             <TooltipTrigger asChild>
@@ -195,7 +198,7 @@ export default function ManageGroupsDirect() {
                   ))}
                 {!loading && (groups.length === 0 || page >= Math.ceil(total / pageSize) || total === 0) && (
                   <TableRow className="hover:bg-transparent border-0">
-                    <TableCell colSpan={6} className="py-12 text-center border-0">
+                    <TableCell colSpan={7} className="py-12 text-center border-0">
                       <div className="flex flex-col items-center gap-2">
                         <div className="w-10 h-10 rounded-full bg-slate-50 flex items-center justify-center border border-slate-100">
                           <Users className="w-5 h-5 text-slate-400" />

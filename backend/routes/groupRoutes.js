@@ -14,7 +14,7 @@ import {
   updateGroup,
   deleteGroup
 } from '../controllers/groupController.js';
-import { protect, isLeader } from '../middleware/authMiddleware.js';
+import { protect, isLeader, authIfPresent } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 const upload = multer({
@@ -47,7 +47,7 @@ router.get('/preview-image', previewMemberPhoto);
 router.get('/:id', getGroupById); // Public for sharing
 router.get('/:id/members', getGroupMembers); // Get paginated members
 router.post('/:id/member-photo', upload.single('photo'), uploadMemberPhoto);
-router.post('/:id/join', joinGroupValidation, joinGroup);
+router.post('/:id/join', authIfPresent, joinGroupValidation, joinGroup);
 router.post('/:id/join-paid', protect, joinGroupPaid);
 // Make template update accessible without auth for better performance
 router.put('/:id/template', updateGroupTemplate);

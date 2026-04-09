@@ -11,27 +11,29 @@ import { Button } from '@/components/ui/button';
 import { RefreshCw } from 'lucide-react';
 
 const AdminOrdersContent: React.FC = () => {
-  const { activeTab } = useAdminOrders();
+  const { activeTab, refreshOrders, loading } = useAdminOrders();
 
   return (
     <div className="flex flex-col h-full">
       <PageHeader
         title="Order Management"
         subtitle="Manage and process customer orders"
+        className="mb-2"
         actions={
           <Button
             variant="outline"
             size="sm"
-            className="gap-2 border-slate-200 shadow-sm"
-            onClick={() => window.location.reload()}
+            className="gap-2 border-slate-200 shadow-sm bg-white hover:bg-slate-50 text-slate-700 font-medium h-9"
+            onClick={refreshOrders}
+            disabled={loading}
           >
-            <RefreshCw className="h-4 w-4" />
-            Refresh
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+            {loading ? 'Refreshing...' : 'Refresh'}
           </Button>
         }
       />
 
-      <div className="mt-6 flex flex-col flex-1 min-h-0">
+      <div className="mt-1 flex flex-col flex-1 min-h-0">
 
         {/* Tabs */}
         <div className="shrink-0">
@@ -39,7 +41,7 @@ const AdminOrdersContent: React.FC = () => {
         </div>
 
         {/* Main Content - scrollable */}
-        <div className="flex-1 min-h-0 overflow-y-auto mt-4 px-1 pb-6">
+        <div className="flex-1 min-h-0 overflow-y-auto mt-2 px-1 pb-6">
           {activeTab ? (
             <OrderDetailPanel orderId={activeTab} />
           ) : (

@@ -12,7 +12,7 @@ import {
 import { adminApi } from '@/services/adminApi';
 import { type GroupRowItem } from '@/services/manageGroupsApi';
 import { manageGroupsApi } from '@/services/manageGroupsApi';
-import { Eye, Trash2, Users } from 'lucide-react';
+import { Trash2, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   Tooltip,
@@ -116,7 +116,23 @@ export default function ManageGroupsDirect() {
                 )}
                 {!loading && groups.map((g) => (
                     <TableRow key={g.id} className="hover:bg-brand-light transition-colors duration-150">
-                      <TableCell className="px-5 py-4 text-sm font-medium text-slate-800">{g.teamName}</TableCell>
+                      <TableCell className="px-5 py-4 text-sm font-medium text-slate-800">
+                        <div className="flex items-center gap-2">
+                          {g.lastActivityAt && (Date.now() - new Date(g.lastActivityAt).getTime()) < 24 * 60 * 60 * 1000 && (
+                            <span
+                              title={`New activity: ${format(new Date(g.lastActivityAt), 'MMM dd, h:mm a')}`}
+                              className="inline-flex items-center gap-1 bg-green-50 text-green-700 text-[10px] font-bold px-1.5 py-0.5 rounded-full border border-green-200 shrink-0"
+                            >
+                              <span className="relative flex h-1.5 w-1.5">
+                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                                <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-green-500"></span>
+                              </span>
+                              NEW
+                            </span>
+                          )}
+                          {g.teamName}
+                        </div>
+                      </TableCell>
                       <TableCell className="px-5 py-4 text-center">
                         <Tooltip>
                           <TooltipTrigger asChild>

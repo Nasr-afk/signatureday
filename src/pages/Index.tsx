@@ -386,20 +386,23 @@ const Index = () => {
             >
               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-purple-100 text-purple-700 text-sm font-medium">
                 <Sparkles className="h-4 w-4" />
-                <span>Create memories that last forever</span>
+                <span>100,000+ students already made their memory</span>
               </div>
 
-              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-heading bg-gradient-to-r from-purple-600 via-pink-600 to-yellow-600 text-transparent bg-clip-text">
-                Create Your
-                <span className="block bg-gradient-to-r from-purple-600 via-pink-600 to-yellow-600 text-transparent bg-clip-text">
-                  Perfect Farewell
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-heading leading-tight">
+                <span className="bg-gradient-to-r from-purple-600 via-pink-600 to-yellow-600 text-transparent bg-clip-text">
+                  Your Entire Class.
                 </span>
-                <span className="block">T-Shirt</span>
+                <span className="block bg-gradient-to-r from-purple-600 via-pink-600 to-yellow-600 text-transparent bg-clip-text">
+                  One T-Shirt.
+                </span>
+                <span className="block bg-gradient-to-r from-purple-600 via-pink-600 to-yellow-600 text-transparent bg-clip-text">Zero Chaos.</span>
               </h1>
 
               <p className="text-lg text-muted-foreground leading-relaxed">
-                Design custom photo collage T-shirts with your classmates. Upload photos,
-                vote on layouts, and create unforgettable memories together.
+                No chasing photos. No collecting money. No last-minute stress.
+                <br className="hidden sm:block" />
+                Just share one link — <strong className="text-gray-700">your batch does the rest.</strong>
               </p>
 
               <div className="flex flex-col sm:flex-row gap-4 w-full sm:w-auto">
@@ -417,17 +420,17 @@ const Index = () => {
                 </Button>
                 {/* here i have to add campus ambassador */}
                 <Link id="tour-ambassador" to="/ambassador/signup" className="w-full sm:w-auto">
-                  <Button
-                    variant="outline"
-                    size="lg"
+                <Button
+                  variant="outline"
+                  size="lg"
                     className="w-full border-purple-300 hover:bg-purple-50 flex items-center justify-center gap-2"
-                  >
+                >
                     <Users className="h-4 w-4 shrink-0" />
                     <span>
                       <span className="sm:hidden">Ambassador</span>
                       <span className="hidden sm:inline">Campus Ambassador</span>
                     </span>
-                  </Button>
+                </Button>
                 </Link>
               </div>
 
@@ -475,6 +478,35 @@ const Index = () => {
             </motion.div>
           </div>
         </section>
+
+        {/* Mini Process Strip */}
+        {/* <section className="container mx-auto px-4 py-8 lg:py-10">
+          <div className="max-w-7xl mx-auto">
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-0 sm:gap-0 rounded-2xl bg-gradient-to-r from-purple-50 via-pink-50 to-yellow-50 border border-purple-100 shadow-sm overflow-hidden">
+              {[
+                { step: '1', icon: '🔗', label: 'Create Link' },
+                { step: '2', icon: '📲', label: 'Share with Batch' },
+                { step: '3', icon: '🤳', label: 'Everyone Uploads' },
+                { step: '4', icon: '👕', label: 'We Print & Deliver' },
+              ].map((item, i, arr) => (
+                <>
+                  <div key={item.step} className="flex flex-row sm:flex-col items-center gap-3 sm:gap-2 py-4 sm:py-5 px-6 flex-1 w-full sm:w-auto">
+                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center text-white font-bold text-sm shrink-0"
+                    >{item.step}</div>
+                    <div className="text-center sm:text-center">
+                      <div className="text-xl">{item.icon}</div>
+                      <p className="text-sm font-semibold text-gray-800">{item.label}</p>
+                    </div>
+                  </div>
+                  {i < arr.length - 1 && (
+                    <div className="text-purple-300 text-2xl font-light hidden sm:block">→</div>
+                  )}
+                </>
+              ))}
+            </div>
+          </div>
+        </section> */}
+
 
         {/* Featured video */}
         <section className="container mx-auto px-4 pb-16 lg:pb-20" aria-labelledby="home-video-heading">
@@ -619,6 +651,88 @@ const Index = () => {
           </div>
         </section> */}
 
+
+        {/* Pain Section */}
+        <section className="container mx-auto px-4 py-12 lg:py-16">
+          <motion.div
+            className="max-w-7xl mx-auto"
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.7 }}
+          >
+            <div className="grid lg:grid-cols-2 gap-8 items-center">
+              <div className="space-y-5">
+                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-red-50 text-red-600 text-sm font-semibold">
+                  <span>😤</span>
+                  <span>Sound familiar?</span>
+                </div>
+                <h2 className="text-3xl lg:text-4xl font-heading font-bold text-gray-900">
+                  If You've Ever Managed a Signature Day…{' '}
+                  <span className="bg-gradient-to-r from-red-500 to-pink-500 text-transparent bg-clip-text">You Know This Pain</span>
+                </h2>
+                <ul className="space-y-3">
+                  {[
+                    '📱 50 people sending photos in WhatsApp',
+                    '📐 Sizes all over the place',
+                    '💸 Money collection headache',
+                    '🕐 Last-minute printer panic',
+                  ].map((pain, i) => (
+                    <li key={i} className="flex items-start gap-3 text-gray-700 text-base bg-red-50/60 rounded-xl px-4 py-3 border border-red-100">
+                      <span>{pain}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-lg font-semibold text-gray-800 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
+                  💬 One person handles everything. That person suffers.
+                </p>
+              </div>
+
+              <div className="space-y-5">
+                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-green-50 text-green-700 text-sm font-semibold">
+                  <Sparkles className="h-4 w-4" />
+                  <span>Here's the fix</span>
+                </div>
+                <h2 className="text-3xl lg:text-4xl font-heading font-bold text-gray-900">
+                  We Turn This Into a{' '}
+                  <span className="bg-gradient-to-r from-purple-600 to-pink-600 text-transparent bg-clip-text">2-Minute Setup</span>
+                </h2>
+                <p className="text-lg text-gray-600 leading-relaxed">
+                  You create a link. Your batch does everything else.
+                </p>
+                <ul className="space-y-3">
+                  {[
+                    { icon: '✅', text: 'Each member pays individually — no money collection' },
+                    { icon: '✅', text: 'They upload their own photo — no WhatsApp chaos' },
+                    { icon: '✅', text: 'Sizes collected automatically per person' },
+                    { icon: '✅', text: 'We handle printing and delivery' },
+                  ].map((item, i) => (
+                    <li key={i} className="flex items-start gap-3 text-gray-700 text-base">
+                      <span className="text-green-500 shrink-0 mt-0.5">{item.icon}</span>
+                      <span>{item.text}</span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="pt-2">
+                  <p className="text-sm font-semibold text-purple-700 bg-purple-50 border border-purple-200 rounded-xl px-4 py-3">
+                    💸 No need to collect money — everyone pays individually
+                  </p>
+                </div>
+                <Button
+                  size="lg"
+                  onClick={handleMainAction}
+                  className="bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white shadow-lg px-8 group"
+                >
+                  <span className="flex items-center gap-2">
+                    <Sparkles className="h-5 w-5" />
+                    <span>{hasGroup ? 'Go to Dashboard' : '👉 Create Your Batch Link'}</span>
+                    <ArrowRight className="h-5 w-5 group-hover:translate-x-1 transition-transform" />
+                  </span>
+                </Button>
+              </div>
+            </div>
+          </motion.div>
+        </section>
 
         {/* CTA Section */}
         <section className="relative overflow-hidden py-20 lg:py-20">

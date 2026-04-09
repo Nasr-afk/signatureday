@@ -234,7 +234,7 @@ export default function ManageGroupsGroupMembers() {
                           </TableCell>
                           <TableCell className="text-right px-6 text-xs text-slate-500 whitespace-nowrap font-semibold">
                             {p.joinedAt
-                              ? format(new Date(p.joinedAt), 'MMM dd, yyyy')
+                              ? format(new Date(p.joinedAt), 'MMM dd, yyyy h:mm a')
                               : '—'}
                           </TableCell>
                         </TableRow>

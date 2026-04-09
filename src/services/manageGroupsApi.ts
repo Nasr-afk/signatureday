@@ -38,6 +38,7 @@ export interface GroupRowItem {
   membersJoined: number;
   totalMembers: number;
   createdAt: string;
+  lastActivityAt?: string;
 }
 
 export interface GroupWithParticipantsGroup {

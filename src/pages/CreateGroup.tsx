@@ -261,10 +261,10 @@ const CreateGroup = () => {
           className="lg:col-span-2 text-center mb-4"
         >
           <h1 className="text-4xl md:text-5xl font-bold bg-gradient-to-r from-purple-600 via-pink-600 to-yellow-600 text-transparent bg-clip-text mb-2">
-            Create Your Squad! 🚀
+            Create Your Batch in 30 Seconds ⚡
           </h1>
           <p className="text-slate-600 text-lg md:text-xl">
-            Design your perfect group photo layout and make memories together!
+            You'll get a shareable link to send to your batch — they do the rest.
           </p>
         </motion.div>
 
@@ -276,10 +276,10 @@ const CreateGroup = () => {
           <Card className="w-full md:max-w-2xl lg:max-w-xl lg:h-[75vh] backdrop-blur-lg bg-white/80 border-none shadow-xl">
             <CardHeader>
               <CardTitle className="text-2xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 text-transparent bg-clip-text">
-                Squad Details
+                Batch Details
               </CardTitle>
               <CardDescription>
-                Fill in your group's info and watch the magic happen! ✨
+                Fill in your batch info — takes less than a minute. ✨
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -372,6 +372,7 @@ const CreateGroup = () => {
                     required
                     className="w-full bg-white/50 backdrop-blur-sm border-blue-100 focus:border-blue-300 focus:ring-blue-200 transition-all duration-300"
                   />
+                  <p className="text-xs text-gray-500 mt-1">We'll only use this to help you complete your batch.</p>
                 </motion.div>
 
                 {/* Logo Upload */}
@@ -416,15 +417,22 @@ const CreateGroup = () => {
                             <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
                           </svg>
                         </div>
-                        Creating Your Squad...
+                        Creating Your Batch...
                       </div>
                     ) : (
                       <div className="flex items-center justify-center">
                         <Rocket className="mr-2 h-5 w-5" />
-                        Launch Squad! 🚀
+                        Create Batch & Get Link 🚀
                       </div>
                     )}
                   </Button>
+                  <div className="text-center space-y-1 pt-1">
+                    <p className="text-sm text-gray-500">👉 You'll get a shareable link after this</p>
+                    <p className="text-xs text-gray-400 flex items-center justify-center gap-1">
+                      <span>🔒</span>
+                      Only your batch can access this link
+                    </p>
+                  </div>
                 </motion.div>
               </form>
             </CardContent>

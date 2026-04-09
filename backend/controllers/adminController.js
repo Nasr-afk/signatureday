@@ -657,7 +657,7 @@ export const listDirectGroups = async (req, res) => {
 
     const [items, total] = await Promise.all([
       Group.find({ $or: [{ ambassadorId: null }, { ambassadorId: { $exists: false } }] })
-        .sort({ createdAt: -1 })
+        .sort({ updatedAt: -1 })
         .skip(skip)
         .limit(limit)
         .lean(),
@@ -673,6 +673,14 @@ export const listDirectGroups = async (req, res) => {
     const origin = getOrigin();
     const mapped = items.map((g) => {
       const creator = g.createdByUserId ? userMap.get(g.createdByUserId.toString()) : null;
+      // lastActivityAt = most recent member joinedAt, falling back to updatedAt/createdAt
+      const memberDates = Array.isArray(g.members)
+        ? g.members.map((m) => m.joinedAt).filter(Boolean)
+        : [];
+      const lastMemberJoin = memberDates.length > 0
+        ? new Date(Math.max(...memberDates.map((d) => new Date(d).getTime())))
+        : null;
+      const lastActivityAt = lastMemberJoin || g.updatedAt || g.createdAt;
       return {
         id: g._id.toString(),
         teamName: g.name,
@@ -683,7 +691,8 @@ export const listDirectGroups = async (req, res) => {
         creatorPhone: g.phone || creator?.phone || '—',
         membersJoined: Array.isArray(g.members) ? g.members.length : 0,
         totalMembers: g.totalMembers || 0,
-        createdAt: g.createdAt
+        createdAt: g.createdAt,
+        lastActivityAt
       };
     });
 

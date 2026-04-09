@@ -788,10 +788,10 @@ const GridBoard = () => {
         <Card className="w-full max-w-[800px] mx-auto backdrop-blur-lg bg-white/80 border-none shadow-xl">
           <CardHeader className="p-3 sm:p-4 md:p-6 space-y-1 sm:space-y-2">
             <CardTitle className="text-xl sm:text-2xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 text-transparent bg-clip-text">
-              Design Your Grid ✨
+              Batch Details
             </CardTitle>
             <CardDescription className="text-sm sm:text-base">
-              Create your perfect photo layout and make memories together! 🎨
+              Fill in your batch info — takes less than a minute. ✨
             </CardDescription>
           </CardHeader>
           <CardContent className="p-3 sm:p-4 md:p-6">
@@ -935,6 +935,7 @@ const GridBoard = () => {
                   onChange={(e) => setFormData(prev => ({ ...prev, phone: e.target.value }))}
                   className="w-full min-h-[42px] text-base bg-white/50 backdrop-blur-sm border-blue-100 focus:border-blue-300 focus-visible:ring-0 focus-visible:ring-offset-0"
                 />
+                <p className="text-xs text-gray-500 mt-1">We'll only use this to help you complete your batch.</p>
               </div>
 
               <div className="space-y-3">
@@ -1001,12 +1002,12 @@ const GridBoard = () => {
                           <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
                         </svg>
                       </div>
-                      Creating Your Squad...
+                      Creating Your Batch...
                     </div>
                   ) : (
                     <div className="flex items-center justify-center">
                       <Rocket className="mr-2 h-5 w-5" />
-                      Launch Squad! 🚀
+                      Create Batch & Get Link 🚀
                     </div>
                   )}
                 </Button>
@@ -1117,7 +1118,7 @@ const GridBoard = () => {
                             <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
                           </svg>
                         </div>
-                        <p className="text-sm sm:text-base text-purple-600 font-medium">Creating your squad's layout...</p>
+                        <p className="text-sm sm:text-base text-purple-600 font-medium">Creating your batch's layout...</p>
                       </div>
                     }
                   >
@@ -1162,7 +1163,7 @@ const GridBoard = () => {
                 >
                   <Sparkles className="h-8 w-8 sm:h-12 sm:w-12 text-purple-500 mx-auto mb-3 sm:mb-4 opacity-50" />
                   <p className="text-base sm:text-lg text-gray-600">
-                    Enter your squad size to see the magic happen! ✨
+                    Enter your batch size to see the magic happen! ✨
                   </p>
                 </motion.div>
               </CardContent>

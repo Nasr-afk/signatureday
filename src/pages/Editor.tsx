@@ -872,7 +872,7 @@ const Editor = () => {
                 <Card className="shadow-lg border-0 backdrop-blur-lg bg-white/80">
                   <CardHeader className="pb-3 sm:pb-4">
                     <CardTitle className="text-lg sm:text-xl bg-gradient-to-r from-purple-600 to-pink-600 text-transparent bg-clip-text">
-                      Leader pays full amount
+                      Finalize &amp; Order
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-3 sm:space-y-4">
@@ -933,7 +933,7 @@ const Editor = () => {
                       onClick={() => setIsMembersOpenMobile((prev) => !prev)}
                     >
                       <CardTitle className="text-lg sm:text-xl bg-gradient-to-r from-purple-600 to-pink-600 text-transparent bg-clip-text">
-                        Send Individual Payment Links ({group.members.length}/{group.totalMembers})
+                        Batch Members ({group.members.length}/{group.totalMembers})
                       </CardTitle>
                       <ChevronRight
                         className={`h-4 w-4 text-gray-400 lg:hidden transform transition-transform ${isMembersOpenMobile ? 'rotate-90' : ''
@@ -1230,9 +1230,9 @@ const Editor = () => {
               {isProcessingBulkPayment || isProcessingOrder ? (
                 <RefreshCw className="h-5 w-5 animate-spin" />
               ) : unpaidMembers.length > 0 ? (
-                `Pay & Place Order`
+                `Finalize Order`
               ) : (
-                'Confirm & Place Order'
+                'Finalize Order'
               )}
             </Button>
           </DialogFooter>

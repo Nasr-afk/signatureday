@@ -513,13 +513,15 @@ const GridBoard = () => {
       if (user) {
         updateUser({
           isLeader: true,
-          groupId
+          groupId,
+          phone: formData.phone.trim()
         });
       }
 
       toast.success("Group created successfully!");
       // Set flag to show share modal once when user lands on dashboard
       sessionStorage.setItem('showShareModal', 'true');
+      sessionStorage.setItem('lastCreatedGroupPhone', formData.phone.trim());
       navigate(`/join/${groupId}`);
     } catch (error) {
       console.error("Error creating group:", error);

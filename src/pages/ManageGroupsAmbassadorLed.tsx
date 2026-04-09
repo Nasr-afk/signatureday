@@ -288,21 +288,23 @@ export default function ManageGroupsAmbassadorLed() {
                               : '—'}
                           </TableCell>
                           <TableCell className="px-5 py-4 text-right">
-                            <TooltipProvider>
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="p-2 rounded-lg text-slate-400 hover:text-brand-purple hover:bg-brand-light transition-all h-8 w-8"
-                                    onClick={() => navigate(`/admin/manage-groups/group/${g.id}`)}
-                                  >
-                                    <Users className="h-4 w-4" />
-                                  </Button>
-                                </TooltipTrigger>
-                                <TooltipContent side="left">View Group Members</TooltipContent>
-                              </Tooltip>
-                            </TooltipProvider>
+                            <div className="flex items-center justify-end gap-3">
+                              <TooltipProvider>
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className="p-2 rounded-lg text-slate-400 hover:text-brand-purple hover:bg-brand-light transition-all h-8 w-8"
+                                      onClick={() => navigate(`/admin/manage-groups/group/${g.id}`)}
+                                    >
+                                      <Users className="h-4 w-4" />
+                                    </Button>
+                                  </TooltipTrigger>
+                                  <TooltipContent side="left">View Group Members</TooltipContent>
+                                </Tooltip>
+                              </TooltipProvider>
+                            </div>
                           </TableCell>
                         </TableRow>
                       ))}

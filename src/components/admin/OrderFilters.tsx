@@ -81,13 +81,13 @@ export const OrderFilters: React.FC = () => {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-4">
-          <div className="relative">
-            <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+          <div className="relative group">
+            <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground group-focus-within:text-brand-purple transition-colors" />
             <Input
               placeholder="Search orders, customers..."
               value={filters.search || ''}
               onChange={(e) => handleSearchChange(e.target.value)}
-              className="pl-10 w-80"
+              className="pl-10 w-80 border-brand-purple/20 focus:border-brand-purple/50 focus:ring-brand-purple/10 shadow-sm hover:shadow-md transition-all duration-200 bg-white/50"
             />
           </div>
 
@@ -135,10 +135,6 @@ export const OrderFilters: React.FC = () => {
               Export Selected ({selectedOrders.length})
             </Button>
           )}
-          <Button onClick={refreshOrders} variant="outline">
-            <Filter className="h-4 w-4 mr-2" />
-            Refresh
-          </Button>
         </div>
       </div>
     </div>

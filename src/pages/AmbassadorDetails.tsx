@@ -459,7 +459,7 @@ export default function AmbassadorDetails() {
                       </TableCell>
                       <TableCell className="text-xs font-semibold text-slate-500">{new Date(reward.createdAt).toLocaleDateString()}</TableCell>
                       <TableCell className="text-right px-6">
-                        <div className="flex justify-end gap-2">
+                        <div className="flex justify-end gap-3">
                           {(reward.status === 'Pending' || reward.status === 'pending') && (
                             <Button
                               size="sm"

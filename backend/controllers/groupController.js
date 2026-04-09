@@ -539,23 +539,44 @@ export const joinGroup = async (req, res) => {
       return res.status(400).json({ message: 'Valid phone number is required' });
     }
 
-    const otpRecord = await OTPVerification.findOne({ phone: normalizedPhone, verified: true })
-      .sort({ verifiedAt: -1 });
-
-    const verifiedWindowMs = Number(process.env.OTP_VERIFIED_MAX_AGE_MINUTES || 30) * 60 * 1000;
-    const now = Date.now();
-
-    if (!otpRecord || !otpRecord.verifiedAt || (now - otpRecord.verifiedAt.getTime()) > verifiedWindowMs || otpRecord.usedAt) {
-      return res.status(400).json({ message: 'Phone number has not been verified. Please complete OTP verification.' });
-    }
-
     const group = await Group.findById(req.params.id);
-    console.log('Join group request body:', req.body);
-    console.log('Phone from join request (normalized):', normalizedPhone);
-
     if (!group) {
       return res.status(404).json({ message: 'Group not found' });
     }
+
+    // Bypass phone verification for the group leader/creator
+    const isLeader = req.user && (
+      req.user.isLeader || 
+      req.user.isAdmin || 
+      (group.createdByUserId && group.createdByUserId.toString() === req.user._id.toString())
+    ) && (
+      req.user.groupId === req.params.id || 
+      (group.createdByUserId && group.createdByUserId.toString() === req.user._id.toString())
+    );
+
+    if (!isLeader) {
+      const otpRecord = await OTPVerification.findOne({ phone: normalizedPhone, verified: true })
+        .sort({ verifiedAt: -1 });
+
+      const verifiedWindowMs = Number(process.env.OTP_VERIFIED_MAX_AGE_MINUTES || 30) * 60 * 1000;
+      const now = Date.now();
+
+      if (!otpRecord || !otpRecord.verifiedAt || (now - otpRecord.verifiedAt.getTime()) > verifiedWindowMs || otpRecord.usedAt) {
+        return res.status(400).json({ message: 'Phone number has not been verified. Please complete OTP verification.' });
+      }
+
+      // Mark OTP as used only for non-leaders
+      if (otpRecord) {
+        otpRecord.usedAt = new Date();
+        otpRecord.verified = false;
+        await otpRecord.save();
+      }
+    }
+
+    console.log('Join group request body:', req.body);
+    console.log('Phone from join request (normalized):', normalizedPhone);
+    console.log('Joiner is leader?', isLeader);
+
 
     // Check if group is full using actual member count
     const currentMembersCount = group.members.length;
@@ -609,9 +630,7 @@ export const joinGroup = async (req, res) => {
     // Save group
     const updatedGroup = await group.save();
 
-    otpRecord.usedAt = new Date();
-    otpRecord.verified = false;
-    await otpRecord.save();
+
 
     console.log('Group saved. Last member added:', updatedGroup.members[updatedGroup.members.length - 1]);
     console.log('Last member phone:', updatedGroup.members[updatedGroup.members.length - 1]?.phone);

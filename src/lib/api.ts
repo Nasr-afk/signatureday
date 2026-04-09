@@ -248,7 +248,7 @@ export const groupApi = {
   joinGroup: (groupId: string, memberData: any) => {
     console.log('API Layer - joinGroup called with:', memberData);
     console.log('API Layer - Phone in memberData:', memberData.phone);
-    return apiRequest<any>(`/groups/${groupId}/join`, 'POST', memberData, false);
+    return apiRequest<any>(`/groups/${groupId}/join`, 'POST', memberData, true);
   },
 
   uploadMemberPhoto: (groupId: string, file: File) => {

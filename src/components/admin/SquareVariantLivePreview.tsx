@@ -26,8 +26,12 @@ export const SquareVariantLivePreview: React.FC<SquareVariantLivePreviewProps> =
     return typeof roll === 'string' ? roll.trim() : '';
   }, [variant.centerMember]);
 
-  const variantMembers = useMemo<Member[]>(() => {
-    const centerMember: Member = {
+  // Center is passed as activeMember → GridPreview sets previewMember. Border uses
+  // existingMembers only (no center in the list). Square templates square/k.tsx define
+  // exactly k perimeter cells (indices 0..k-1), so memberCount must be k = border count,
+  // not order.members.length (that would load one extra perimeter row and leave a hole).
+  const centerAsMember = useMemo<Member>(
+    () => ({
       id: variant.centerMember.id,
       name: variant.centerMember.name,
       photo: variant.centerMember.photo,
@@ -38,33 +42,37 @@ export const SquareVariantLivePreview: React.FC<SquareVariantLivePreviewProps> =
       zoomLevel: variant.centerMember.zoomLevel,
       crop: variant.centerMember.crop,
       cropVersion: variant.centerMember.cropVersion ?? null,
-    };
+    }),
+    [variant.centerMember]
+  );
 
-    const remainingMembers = variant.members
-      .filter((_, index) => index !== variant.centerIndex)
-      .map((member) => ({
-        id: member.id,
-        name: member.name,
-        photo: member.photo,
-        vote: (member.vote || 'square') as Member['vote'],
-        joinedAt: new Date(member.joinedAt),
-        memberRollNumber: member.memberRollNumber,
-        size: (member as any).size,
-        zoomLevel: member.zoomLevel,
-        crop: member.crop,
-        cropVersion: member.cropVersion ?? null,
-      }));
-
-    return [centerMember, ...remainingMembers];
-  }, [variant.members, variant.centerIndex, variant.centerMember]);
+  const borderMembersOnly = useMemo<Member[]>(
+    () =>
+      variant.members
+        .filter((_, index) => index !== variant.centerIndex)
+        .map((member) => ({
+          id: member.id,
+          name: member.name,
+          photo: member.photo,
+          vote: (member.vote || 'square') as Member['vote'],
+          joinedAt: new Date(member.joinedAt),
+          memberRollNumber: member.memberRollNumber,
+          size: (member as any).size,
+          zoomLevel: member.zoomLevel,
+          crop: member.crop,
+          cropVersion: member.cropVersion ?? null,
+        })),
+    [variant.members, variant.centerIndex]
+  );
 
   return (
     <GridProvider>
       <div className="relative inline-block bg-white">
         <GridPreview
           template="square"
-          memberCount={order.members.length}
-          members={variantMembers}
+          memberCount={Math.max(1, borderMembersOnly.length)}
+          members={borderMembersOnly}
+          activeMember={centerAsMember}
           size={size}
         />
         <div className="pointer-events-none absolute bottom-[2%] right-[2%] flex flex-col items-end">

@@ -12,7 +12,7 @@ import {
 import { adminApi } from '@/services/adminApi';
 import { type GroupRowItem } from '@/services/manageGroupsApi';
 import { manageGroupsApi } from '@/services/manageGroupsApi';
-import { Trash2, Users } from 'lucide-react';
+import { Eye, Trash2, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   Tooltip,

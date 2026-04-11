@@ -135,8 +135,8 @@ const GridBoard: React.FC<GridBoardProps> = ({ previewMember, existingMembers = 
       // Right side: 14-19
       return 5 + (row - 1);
     } else if (section === 'bottom') {
-      // Bottom row: 18-25
-      return 8 + col;
+      // Bottom keys use col 1..3 (see JSX: colIndex + 1). getKeysForIndex maps 8..10 → col index-7.
+      return 7 + col;
     }
     return -1;
   };
@@ -179,8 +179,9 @@ const GridBoard: React.FC<GridBoardProps> = ({ previewMember, existingMembers = 
       if (!m?.photo) return;
       const keys = getKeysForIndex(idx);
       keys.forEach(k => { updates[k] = m.photo as string; });
-      // Optionally map first member into center, unless center should be empty by default
-      if (idx === 0 && !centerEmptyDefault) {
+      // Editor fallback: first border slot doubles as default center fill. Skip when center
+      // is supplied separately (e.g. center variants / previewMember) so index 0 is not duplicated.
+      if (idx === 0 && !centerEmptyDefault && !previewMember?.photo) {
         updates[cid('center', 0, 0)] = m.photo as string;
       }
     });
@@ -188,7 +189,7 @@ const GridBoard: React.FC<GridBoardProps> = ({ previewMember, existingMembers = 
     if (Object.keys(updates).length > 0) {
       setCellImages(prev => ({ ...prev, ...updates }));
     }
-  }, [existingMembers, centerEmptyDefault, setCellImages]);
+  }, [existingMembers, centerEmptyDefault, previewMember?.photo, setCellImages]);
 
   // Debug existing members and cell images
   useEffect(() => {

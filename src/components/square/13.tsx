@@ -135,8 +135,8 @@ const GridBoard: React.FC<GridBoardProps> = ({ previewMember, existingMembers = 
       // Right side: 14-19
       return 6 + (row - 1);
     } else if (section === 'bottom') {
-      // Bottom row: 18-25
-      return 9 + col;
+      // Bottom cols 1..4; getKeysForIndex maps 9..12 → col index-8
+      return 8 + col;
     }
     
     return -1;
@@ -181,7 +181,7 @@ const GridBoard: React.FC<GridBoardProps> = ({ previewMember, existingMembers = 
       const keys = getKeysForIndex(idx);
       keys.forEach(k => { updates[k] = m.photo as string; });
       // Optionally map first member into center, unless center should be empty by default
-      if (idx === 0 && !centerEmptyDefault) {
+      if (idx === 0 && !centerEmptyDefault && !previewMember?.photo) {
         updates[cid('center', 0, 0)] = m.photo as string;
       }
     });

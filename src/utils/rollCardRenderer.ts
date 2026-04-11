@@ -1,6 +1,66 @@
 import { Order } from '@/types/admin';
 import { CanvasElement } from '@/types/canvas';
 
+/** Condensed display font for jersey-style back prints (loaded via index.html Google Fonts). */
+export const ROLL_CARD_FONT_FAMILY = 'Oswald, sans-serif';
+
+/**
+ * Ensures Oswald is ready before canvas draw/export (avoids fallback to Arial in PNGs).
+ */
+export function ensureRollCardFontsLoaded(): Promise<void> {
+  if (typeof document === 'undefined') return Promise.resolve();
+  return Promise.all([
+    document.fonts.load(`500 200px Oswald`),
+    document.fonts.load(`600 200px Oswald`),
+    document.fonts.load(`700 200px Oswald`),
+  ])
+    .then(() => undefined)
+    .catch(() => undefined);
+}
+
+/** Max horizontal scale when shrink-fitting long roll text (≥ final sx for jersey numbers). */
+export const ROLL_NUMBER_SX_FIT_MAX = 1.34;
+
+/**
+ * Fill factor for jersey-style numbers: tall, dominant, like athletic back prints.
+ * Higher = number uses more of the roll cell height.
+ */
+export const ROLL_NUMBER_VERTICAL_FILL = 0.91;
+
+/** Allow strong vertical emphasis (tall narrow digits); capped to avoid extreme raster stretch. */
+export const ROLL_NUMBER_SY_MAX = 2.92;
+
+/**
+ * Athletic jersey look: tall relative to width (~reference mockups). Horizontal scale stays modest
+ * so digits stay narrow; vertical scale does the heavy lifting.
+ */
+export function computeRollHorizontalScale(sy: number): number {
+  const W_MIN = 1.06;
+  const W_MAX = ROLL_NUMBER_SX_FIT_MAX;
+  if (sy >= 1.06) {
+    return Math.max(W_MIN, Math.min(W_MAX, 0.36 * sy + 0.14));
+  }
+  return 1.1;
+}
+
+/**
+ * Gap between the bottom of the name block and the batch line (if any) / roll number,
+ * as a fraction of the name’s font size (~uppercase cap height). Reference jerseys use
+ * about half a letter — default 0.48. Lower = tighter (e.g. 0.38); higher = more space.
+ */
+export const ROLL_CARD_GAP_NAME_TO_ROLL_RATIO = 0.36;
+
+/** Remove class/batch tokens like "Cs 23-26" from the line between name and roll (matches order description cleanup). */
+export function sanitizeBackPrintBatchLabel(raw: string | undefined | null): string {
+  if (raw == null) return '';
+  let s = String(raw)
+    .replace(/\b[Cc][Ss]\s*23\s*[-–]\s*26\b/gi, '')
+    .replace(/\b[Cc][Ss]\s*23\s*26\b/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return s;
+}
+
 export const generateRollCardElements = (
   order: Order,
   member: any,
@@ -65,16 +125,24 @@ export const generateRollCardElements = (
     nameFontSize = Math.max(Math.round(44 * s), Math.floor(nameBaseSize * 12 / maxLineLen));
   }
   
-  let nameH = Math.round(100 * s);
-  if (lines.length > 1) {
-    nameH = Math.max(Math.round(120 * s), Math.round(lines.length * nameFontSize * 1.35));
-  }
+  // Single line: keep box close to cap height so the number sits nearer (jersey reference).
+  let nameH =
+    lines.length > 1
+      ? Math.max(Math.round(120 * s), Math.round(lines.length * nameFontSize * 1.35))
+      : Math.max(Math.round(56 * s), Math.round(nameFontSize * 1.16));
 
-  const gapAfterName = Math.round(36 * s);
-  const groupY = nameY + nameH + gapAfterName;
+  const gapAfterName = Math.max(
+    Math.round(4 * s),
+    Math.round(nameFontSize * ROLL_CARD_GAP_NAME_TO_ROLL_RATIO)
+  );
   const groupH = Math.round(40 * s);
   const gapAfterGroup = Math.round(1 * s);
-  const rollY = groupY + groupH + gapAfterGroup;
+
+  const batchLabel = sanitizeBackPrintBatchLabel(order.groupName);
+  const showBatchLine = batchLabel.length > 0;
+
+  const groupY = nameY + nameH + gapAfterName;
+  const rollY = showBatchLine ? groupY + groupH + gapAfterGroup : groupY;
   const rollH = ch - rollY - Math.round(8 * s);
 
   const nameEl: CanvasElement = {
@@ -88,13 +156,13 @@ export const generateRollCardElements = (
     opacity: 1,
     content: nameContent,
     style: {
-      fontFamily: 'Arial',
+      fontFamily: ROLL_CARD_FONT_FAMILY,
       fontSize: nameFontSize,
-      fontWeight: 'bold',
+      fontWeight: '700',
       color: '#000000',
       textAlign: 'center',
       textTransform: 'uppercase',
-      letterSpacing: 0,
+      letterSpacing: 2,
     },
     zIndex: 0,
   };
@@ -108,15 +176,16 @@ export const generateRollCardElements = (
     height: groupH,
     rotation: 0,
     opacity: 1,
-    content: order.groupName || 'Group Name',
+    content: batchLabel,
     style: {
-      fontFamily: 'Arial',
+      fontFamily: ROLL_CARD_FONT_FAMILY,
       fontSize: Math.round(56 * s),
-      fontWeight: 'bold',
+      fontWeight: '600',
       color: '#000000',
       textAlign: 'center',
       textTransform: 'uppercase',
       lineHeight: 1,
+      letterSpacing: 2,
     },
     zIndex: 1,
   };
@@ -152,18 +221,19 @@ export const generateRollCardElements = (
     opacity: 1,
     content: rollContent,
     style: {
-      fontFamily: 'Arial',
-      fontSize: Math.round(160 * s),
-      fontWeight: 'bold',
+      fontFamily: ROLL_CARD_FONT_FAMILY,
+      fontSize: Math.round(195 * s),
+      fontWeight: '700',
       color: '#000000',
       textAlign: 'center',
       textTransform: 'uppercase',
       lineHeight: 1,
+      letterSpacing: 0,
     },
     zIndex: 2,
   };
 
-  return [nameEl, groupEl, rollEl];
+  return showBatchLine ? [nameEl, groupEl, rollEl] : [nameEl, rollEl];
 };
 
 export const drawRollCardToCanvas = (
@@ -191,7 +261,7 @@ export const drawRollCardToCanvas = (
     const content = (el.content || '').trim() || '';
     const text = el.style?.textTransform === 'uppercase' ? content.toUpperCase() : content;
     const lines = text.split('\n');
-    const fontFamily = el.style?.fontFamily || 'Arial';
+    const fontFamily = el.style?.fontFamily || ROLL_CARD_FONT_FAMILY;
     const fontSize = (el.style?.fontSize ?? 16) as number;
     const fontWeight = el.style?.fontWeight || 'bold';
     const lineHeightVal = (el.style?.lineHeight ?? 1) as number;
@@ -206,8 +276,7 @@ export const drawRollCardToCanvas = (
     const isRoll = el.id.startsWith('el-roll-');
     if (isRoll) {
       const lineCount = Math.max(lines.length, 1);
-      const sxBase = 1.25;
-      const sx = sxBase;
+      const sxFit = ROLL_NUMBER_SX_FIT_MAX;
 
       const rollRawForFit = (el.content || '').replace(/[\s\n\r]+/g, '');
       const isPureNumeric = rollRawForFit.length > 0 && /^[0-9]+$/.test(rollRawForFit);
@@ -226,18 +295,28 @@ export const drawRollCardToCanvas = (
             return Math.max(max, w);
           }, 0);
 
-          if (maxLineWidth * sxBase <= availableW) break;
+          if (maxLineWidth * sxFit <= availableW) break;
 
-          const ratio = availableW / Math.max(1, maxLineWidth * sxBase);
+          const ratio = availableW / Math.max(1, maxLineWidth * sxFit);
           fittedFontSize = Math.max(minFontSize, Math.floor(fittedFontSize * ratio * 0.98));
         }
       }
 
       const baseTextHeight = fittedFontSize * lineCount * lineHeightVal;
-      const sy = baseTextHeight > 0 ? (el.height / baseTextHeight) * 0.88 : 1;
-      
+      const rawSy =
+        baseTextHeight > 0 ? (el.height / baseTextHeight) * ROLL_NUMBER_VERTICAL_FILL : 1;
+      const sy = Math.min(ROLL_NUMBER_SY_MAX, rawSy);
+      const sx = computeRollHorizontalScale(sy);
+
+      const scaledContentH = baseTextHeight * sy;
+      // Top-align digits under the name (centering added a large empty band above the number).
+      const offsetY =
+        scaledContentH > el.height
+          ? el.y + Math.max(0, (el.height - scaledContentH) / 2)
+          : el.y;
+
       ctx.save();
-      ctx.translate(cx, el.y);
+      ctx.translate(cx, offsetY);
       ctx.scale(sx, sy);
       ctx.textBaseline = 'top';
       ctx.font = `${fontWeight} ${fittedFontSize}px ${fontFamily}`;
@@ -245,6 +324,15 @@ export const drawRollCardToCanvas = (
         ctx.fillText(lines[i], 0, i * fittedFontSize * lineHeightVal);
       }
       ctx.restore();
+    } else if (el.id.startsWith('el-name-') || el.id.startsWith('el-group-')) {
+      // Pin text to bottom of cell so gap to the roll is real (not hidden under centered name).
+      ctx.textBaseline = 'alphabetic';
+      const padBottom = Math.max(2, Math.round(fontSize * 0.07));
+      let y = el.y + el.height - padBottom;
+      for (let i = lines.length - 1; i >= 0; i -= 1) {
+        ctx.fillText(lines[i], cx, y);
+        y -= fontSize * lineHeightVal;
+      }
     } else {
       ctx.textBaseline = 'middle';
       const totalBlockHeight = fontSize * lineHeightVal * lines.length;
@@ -260,7 +348,7 @@ export const drawRollCardToCanvas = (
   if (size) {
     ctx.save();
     ctx.fillStyle = '#000000';
-    ctx.font = 'bold 80px Arial';
+    ctx.font = `700 80px ${ROLL_CARD_FONT_FAMILY}`;
     ctx.textAlign = 'right';
     ctx.textBaseline = 'bottom';
     // Position at the bottom right corner

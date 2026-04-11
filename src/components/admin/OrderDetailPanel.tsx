@@ -26,7 +26,16 @@ import { BackPrintVariantsModal } from './BackPrintVariantsModal';
 import { useAdminOrders } from './AdminOrdersContext';
 import { canGenerateVariants } from '@/utils/gridCenterUtils';
 import { generateGridVariants } from '@/utils/gridVariantGenerator';
-import { generateRollCardElements, drawRollCardToCanvas } from '@/utils/rollCardRenderer';
+import {
+  generateRollCardElements,
+  drawRollCardToCanvas,
+  ensureRollCardFontsLoaded,
+  ROLL_CARD_FONT_FAMILY,
+  computeRollHorizontalScale,
+  ROLL_NUMBER_SX_FIT_MAX,
+  ROLL_NUMBER_VERTICAL_FILL,
+  ROLL_NUMBER_SY_MAX,
+} from '@/utils/rollCardRenderer';
 import { toast } from 'sonner';
 import { CollageEditor } from './CollageEditor';
 import { InvoiceLayout } from './InvoiceLayout';
@@ -197,7 +206,8 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
   ) => drawRollCardToCanvas(ctx, w, h, elements);
 
   // Download: canvas is already 300 DPI; draw at canvas size and set PNG to 300 DPI.
-  const handleDownload300DPI = () => {
+  const handleDownload300DPI = async () => {
+    await ensureRollCardFontsLoaded();
     const w = canvasSize.width;
     const h = canvasSize.height;
     const canvas = document.createElement('canvas');
@@ -1103,9 +1113,10 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                               <div className="text-xs text-muted-foreground">Font</div>
                               <select
                                 className="w-full p-2 border rounded text-sm"
-                                value={selectedFirst?.style?.fontFamily || 'Arial'}
+                                value={selectedFirst?.style?.fontFamily || ROLL_CARD_FONT_FAMILY}
                                 onChange={(e) => updateSelectedStyle({ fontFamily: e.target.value })}
                               >
+                                <option value={ROLL_CARD_FONT_FAMILY}>Oswald</option>
                                 <option>Arial</option>
                                 <option>Helvetica</option>
                                 <option>Times New Roman</option>
@@ -1787,7 +1798,7 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                                   outline: 'none',
                                   background: 'white',
                                   color: element.style?.color || '#000',
-                                  fontFamily: element.style?.fontFamily || 'Arial',
+                                  fontFamily: element.style?.fontFamily || ROLL_CARD_FONT_FAMILY,
                                   fontSize: (element.style?.fontSize || 16) as number,
                                   fontWeight: element.style?.fontWeight || 'normal',
                                   fontStyle: element.style?.fontStyle || 'normal',
@@ -1802,10 +1813,15 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                             ) : txt && (!element.style?.curve ? (
                               (() => {
                                 const isRoll = element.id.startsWith('el-roll-');
+                                const isNameOrBatch =
+                                  element.id.startsWith('el-name-') ||
+                                  element.id.startsWith('el-group-');
                                 const lineHeight = element.style?.lineHeight ?? 1;
                                 const flexClass = isRoll
                                   ? 'w-full h-full flex items-start justify-center text-black'
-                                  : 'w-full h-full flex items-center justify-center text-black';
+                                  : isNameOrBatch
+                                    ? 'w-full h-full flex items-end justify-center text-black'
+                                    : 'w-full h-full flex items-center justify-center text-black';
 
                                 // For roll numbers, compute vertical stretch so the two lines
                                 // roughly fill the available height (jersey / ID-card look),
@@ -1814,16 +1830,12 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                                 let sy = 1;
                                 let rollFontSize = (element.style?.fontSize || 16) as number;
                                 if (isRoll) {
-                                  const fontFamily = element.style?.fontFamily || 'Arial';
+                                  const fontFamily = element.style?.fontFamily || ROLL_CARD_FONT_FAMILY;
                                   const fontWeight = element.style?.fontWeight || 'normal';
                                   const lines = (element.content || '').split('\n').length || 1;
 
-                                  // Keep existing behavior for pure numeric (fixed font size + sx=1.25)
                                   const rollRawForFit = (element.content || '').replace(/[\s\n\r]+/g, '');
                                   const isPureNumeric = rollRawForFit.length > 0 && /^[0-9]+$/.test(rollRawForFit);
-
-                                  const sxBase = 1.25;
-                                  sx = sxBase;
 
                                   if (!isPureNumeric && typeof document !== 'undefined') {
                                     try {
@@ -1832,7 +1844,7 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                                       const minFontSize = Math.max(48, Math.round(rollFontSize * 0.25));
                                       const targetPadding = Math.max(2, Math.round(rollFontSize * 0.015));
                                       const availableW = Math.max(1, element.width - targetPadding * 2);
-                                      const maxAllowedTextWidth = availableW / sxBase; // because we scale by sxBase later
+                                      const maxAllowedTextWidth = availableW / ROLL_NUMBER_SX_FIT_MAX;
 
                                       // Shrink-to-fit: reduce font size until widest line fits.
                                       const mCanvas = document.createElement('canvas');
@@ -1859,16 +1871,18 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
 
                                   const baseTextHeight = rollFontSize * lines;
                                   if (baseTextHeight > 0) {
-                                    // Keep scaled text inside element box so download doesn't clip (match editor)
-                                    sy = (element.height / baseTextHeight) * 0.88;
+                                    const rawSy =
+                                      (element.height / baseTextHeight) * ROLL_NUMBER_VERTICAL_FILL;
+                                    sy = Math.min(ROLL_NUMBER_SY_MAX, rawSy);
                                   }
+                                  sx = computeRollHorizontalScale(sy);
                                 }
                                 const hasScale = sx !== 1 || sy !== 1;
                                 return (
                                   <div
                                     className={flexClass}
                                     style={{
-                                      fontFamily: element.style?.fontFamily || 'Arial',
+                                      fontFamily: element.style?.fontFamily || ROLL_CARD_FONT_FAMILY,
                                       fontSize: rollFontSize,
                                       fontWeight: element.style?.fontWeight || 'normal',
                                       fontStyle: element.style?.fontStyle || 'normal',
@@ -1889,7 +1903,7 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                                         style={{
                                           display: 'inline-block',
                                           transform: `scale(${sx}, ${sy})`,
-                                          transformOrigin: 'center top',
+                                          transformOrigin: 'top center',
                                           lineHeight,
                                         }}
                                       >
@@ -2072,7 +2086,7 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                           right: '30px',
                           transform: 'scaleX(-1)',
                           fontSize: '40px',
-                          fontFamily: 'Arial',
+                          fontFamily: ROLL_CARD_FONT_FAMILY,
                           WebkitTextStroke: '2px white',
                           pointerEvents: 'none'
                         }}

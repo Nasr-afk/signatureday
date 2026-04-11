@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Order } from '@/types/admin';
-import { generateRollCardElements, drawRollCardToCanvas } from '@/utils/rollCardRenderer';
+import { generateRollCardElements, drawRollCardToCanvas, ensureRollCardFontsLoaded } from '@/utils/rollCardRenderer';
 import { addDpiToPng } from '@/utils/pngDpi';
 
 interface BackPrintRendererProps {
@@ -32,6 +32,7 @@ export const BackPrintRenderer: React.FC<BackPrintRendererProps> = ({
       canvas.height = height;
 
       try {
+        await ensureRollCardFontsLoaded();
         // Generate elements using shared logic
         const elements = generateRollCardElements(
           order, 

@@ -228,6 +228,11 @@ export const groupApi = {
     return apiRequest<any>(`/groups/${groupId}`, 'GET', undefined, false);
   },
 
+  /** Creator-only: phone stored on group at creation (for leader join auto-verify in new tabs) */
+  getLeaderSelfJoinPhone: (groupId: string) => {
+    return apiRequest<{ phone: string | null }>(`/groups/${groupId}/leader-self-phone`, 'GET', undefined, true);
+  },
+
   // Get group members with pagination
   getGroupMembers: (groupId: string, params: PaginationParams = {}) => {
     // Build query string

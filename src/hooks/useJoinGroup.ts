@@ -355,19 +355,43 @@ export const useJoinGroup = (groupId: string | undefined) => {
     return (user.isLeader && user.groupId === groupId) || (user.id === creatorId);
   }, [user, group, groupId]);
 
-  // Auto-verify if the user is the leader and already has a phone
+  // Auto-verify for group creator: profile phone, same-tab session hint, or creator-only API (group.phone) for new tabs/browsers
   useEffect(() => {
-    const sessionPhone = sessionStorage.getItem('lastCreatedGroupPhone');
-    const phoneToUse = user?.phone || sessionPhone;
+    if (!isThisGroupLeader || !groupId || isPhoneVerified) return;
 
-    if (isThisGroupLeader && phoneToUse) {
-      if (!isPhoneVerified) {
-        setPhoneInput(phoneToUse);
-        setVerifiedPhone(phoneToUse);
-        setIsPhoneVerified(true);
-      }
+    const sessionPhone = sessionStorage.getItem('lastCreatedGroupPhone');
+    const profilePhone = user?.phone ? String(user.phone).trim() : '';
+    const phoneFromClient =
+      (profilePhone || '') || (sessionPhone && sessionPhone.trim()) || '';
+
+    if (phoneFromClient) {
+      setPhoneInput(phoneFromClient);
+      setVerifiedPhone(phoneFromClient);
+      setIsPhoneVerified(true);
+      return;
     }
-  }, [isThisGroupLeader, user?.phone, isPhoneVerified]);
+
+    if (!user?.id) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const { phone } = await groupApi.getLeaderSelfJoinPhone(groupId);
+        if (cancelled || !phone) return;
+        const trimmed = String(phone).trim();
+        if (!trimmed) return;
+        setPhoneInput(trimmed);
+        setVerifiedPhone(trimmed);
+        setIsPhoneVerified(true);
+      } catch {
+        // Not authenticated as creator, or network error
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isThisGroupLeader, groupId, user?.id, user?.phone, isPhoneVerified]);
 
   useEffect(() => () => {
     if (lastObjectUrlRef.current) {

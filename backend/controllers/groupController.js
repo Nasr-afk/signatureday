@@ -89,9 +89,11 @@ export const createGroup = async (req, res) => {
     if (group) {
       // Update user to be a leader and associate with group
       // Update user to be a leader and associate with group
+      const leaderPhone = phone != null && String(phone).trim() !== '' ? String(phone).trim() : undefined;
       await User.findByIdAndUpdate(req.user._id, {
         isLeader: true,
-        groupId: group._id.toString() // Ensure stored as string
+        groupId: group._id.toString(), // Ensure stored as string
+        ...(leaderPhone !== undefined ? { phone: leaderPhone } : {})
       });
 
       // Clear referral cookie after group creation to prevent reuse
@@ -432,6 +434,31 @@ export const getGroupById = async (req, res) => {
     }
   } catch (error) {
     console.error('Get group error:', error);
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};
+
+/**
+ * @desc    Phone used at group creation (creator only) — for join-page auto-verify across tabs/sessions
+ * @route   GET /api/groups/:id/leader-self-phone
+ * @access  Private
+ */
+export const getLeaderSelfJoinPhone = async (req, res) => {
+  try {
+    const group = await Group.findById(req.params.id).select('phone createdByUserId').lean();
+
+    if (!group) {
+      return res.status(404).json({ message: 'Group not found' });
+    }
+
+    if (!group.createdByUserId || String(group.createdByUserId) !== String(req.user._id)) {
+      return res.status(403).json({ message: 'Not authorized' });
+    }
+
+    const raw = group.phone != null ? String(group.phone).trim() : '';
+    res.json({ phone: raw || null });
+  } catch (error) {
+    console.error('Get leader self phone error:', error);
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };

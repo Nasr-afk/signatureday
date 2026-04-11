@@ -128,6 +128,12 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: null
     },
+    /** Verified contact phone (e.g. from group creation / profile); used for join flow across sessions */
+    phone: {
+      type: String,
+      trim: true,
+      default: null
+    },
     resetPasswordToken: {
       type: String,
       default: null

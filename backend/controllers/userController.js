@@ -355,6 +355,7 @@ export const registerUser = async (req, res) => {
         isLeader: user.isLeader,
         groupId: user.groupId,
         guidesSeen: user.guidesSeen,
+        phone: user.phone || undefined,
         createdAt: user.createdAt,
         token: generateToken(user._id)
       });
@@ -392,6 +393,7 @@ export const loginUser = async (req, res) => {
         isLeader: user.isLeader,
         groupId: user.groupId,
         guidesSeen: user.guidesSeen,
+        phone: user.phone || undefined,
         createdAt: user.createdAt,
         token: generateToken(user._id)
       });
@@ -422,6 +424,7 @@ export const getUserProfile = async (req, res) => {
         isLeader: user.isLeader,
         groupId: user.groupId,
         guidesSeen: user.guidesSeen,
+        phone: user.phone || undefined,
         createdAt: user.createdAt
       });
     } else {
@@ -464,6 +467,10 @@ export const updateUserProfile = async (req, res) => {
         user.guidesSeen = { ...user.guidesSeen, ...req.body.guidesSeen };
       }
 
+      if (req.body.phone !== undefined) {
+        user.phone = req.body.phone ? String(req.body.phone).trim() : null;
+      }
+
       const updatedUser = await user.save();
 
       res.json({
@@ -474,6 +481,7 @@ export const updateUserProfile = async (req, res) => {
         isLeader: updatedUser.isLeader,
         groupId: updatedUser.groupId,
         guidesSeen: updatedUser.guidesSeen,
+        phone: updatedUser.phone || undefined,
         createdAt: updatedUser.createdAt,
         token: generateToken(updatedUser._id)
       });

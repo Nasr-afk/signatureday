@@ -8,6 +8,7 @@ import {
   getGroupMembers,
   joinGroup,
   joinGroupPaid,
+  getLeaderSelfJoinPhone,
   previewMemberPhoto,
   uploadMemberPhoto,
   updateGroupTemplate,
@@ -44,6 +45,7 @@ const joinGroupValidation = [
 router.post('/', protect, createGroupValidation, createGroup);
 router.get('/', protect, isLeader, getGroups);
 router.get('/preview-image', previewMemberPhoto);
+router.get('/:id/leader-self-phone', protect, getLeaderSelfJoinPhone);
 router.get('/:id', getGroupById); // Public for sharing
 router.get('/:id/members', getGroupMembers); // Get paginated members
 router.post('/:id/member-photo', upload.single('photo'), uploadMemberPhoto);

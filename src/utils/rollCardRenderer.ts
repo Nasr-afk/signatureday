@@ -50,6 +50,13 @@ export function computeRollHorizontalScale(sy: number): number {
  */
 export const ROLL_CARD_GAP_NAME_TO_ROLL_RATIO = 0.36;
 
+/**
+ * Extra space between batch line bottom and roll number (when batch is shown).
+ * Scaled by `s`; also tied to batch font size so tall glyphs don’t collide with the digit.
+ */
+export const ROLL_CARD_GAP_BATCH_TO_ROLL_MIN = 28;
+export const ROLL_CARD_GAP_BATCH_TO_ROLL_RATIO = 0.55; // fraction of batch font size
+
 /** Remove class/batch tokens like "Cs 23-26" from the line between name and roll (matches order description cleanup). */
 export function sanitizeBackPrintBatchLabel(raw: string | undefined | null): string {
   if (raw == null) return '';
@@ -135,14 +142,22 @@ export const generateRollCardElements = (
     Math.round(4 * s),
     Math.round(nameFontSize * ROLL_CARD_GAP_NAME_TO_ROLL_RATIO)
   );
-  const groupH = Math.round(40 * s);
-  const gapAfterGroup = Math.round(1 * s);
+  const groupFontSize = Math.round(56 * s);
+  // Batch row must be at least as tall as the label (was 40*s vs 56*s font → overlap with roll).
+  const groupH = Math.max(Math.round(52 * s), Math.round(groupFontSize * 1.22));
 
   const batchLabel = sanitizeBackPrintBatchLabel(order.groupName);
   const showBatchLine = batchLabel.length > 0;
 
+  const gapBatchToRoll = showBatchLine
+    ? Math.max(
+        Math.round(ROLL_CARD_GAP_BATCH_TO_ROLL_MIN * s),
+        Math.round(groupFontSize * ROLL_CARD_GAP_BATCH_TO_ROLL_RATIO)
+      )
+    : Math.round(1 * s);
+
   const groupY = nameY + nameH + gapAfterName;
-  const rollY = showBatchLine ? groupY + groupH + gapAfterGroup : groupY;
+  const rollY = showBatchLine ? groupY + groupH + gapBatchToRoll : groupY;
   const rollH = ch - rollY - Math.round(8 * s);
 
   const nameEl: CanvasElement = {
@@ -179,7 +194,7 @@ export const generateRollCardElements = (
     content: batchLabel,
     style: {
       fontFamily: ROLL_CARD_FONT_FAMILY,
-      fontSize: Math.round(56 * s),
+      fontSize: groupFontSize,
       fontWeight: '600',
       color: '#000000',
       textAlign: 'center',

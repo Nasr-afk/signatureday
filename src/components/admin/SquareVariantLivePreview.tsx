@@ -9,12 +9,15 @@ interface SquareVariantLivePreviewProps {
   order: Order;
   variant: GridVariant;
   size?: 'small' | 'medium' | 'large' | 'xlarge';
+  /** If true, mirror the name horizontally (jersey back print style). Admin previews use false for readable text. */
+  mirrorFooterName?: boolean;
 }
 
 export const SquareVariantLivePreview: React.FC<SquareVariantLivePreviewProps> = ({
   order,
   variant,
   size = 'medium',
+  mirrorFooterName = false,
 }) => {
   const footerLabel = useMemo(() => {
     const rawSize = (variant.centerMember as any).size;
@@ -84,7 +87,7 @@ export const SquareVariantLivePreview: React.FC<SquareVariantLivePreviewProps> =
           <div
             className="mt-1 text-black font-bold uppercase leading-none drop-shadow-[0_0_2px_rgba(255,255,255,1)]"
             style={{
-              transform: 'scaleX(-1)',
+              transform: mirrorFooterName ? 'scaleX(-1)' : undefined,
               fontSize: size === 'xlarge' ? 'clamp(16px, 4vw, 34px)' : 'clamp(12px, 3vw, 24px)',
               WebkitTextStroke: '1px white',
             }}

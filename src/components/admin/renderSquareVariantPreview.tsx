@@ -46,6 +46,7 @@ export async function renderSquareVariantPreviewToDataUrl(
             order={order}
             variant={variant}
             size="large"
+            mirrorFooterName
           />
         </div>
       </div>

@@ -19,6 +19,34 @@ interface GridPreviewProps {
   onUploadClick?: () => void;
 }
 
+// Square TSX templates — lazy cache must be stable per memberCount or every new `lazy(loader)`
+// creates a new component type, React re-suspends, and dialogs show "Loading grid template..." forever.
+const squareComponentModules = import.meta.glob('./square/*.tsx');
+const squareLazyByMemberCount = new Map<
+  number,
+  React.LazyExoticComponent<React.ComponentType<any>>
+>();
+
+function getCachedLazySquareComponent(
+  n: number
+): React.LazyExoticComponent<React.ComponentType<any>> | null {
+  const existing = squareLazyByMemberCount.get(n);
+  if (existing) return existing;
+  const path = `./square/${n}.tsx`;
+  const loader = squareComponentModules[path] as
+    | (() => Promise<{ default: React.ComponentType<any> }>)
+    | undefined;
+  if (!loader) return null;
+  const LazyComp = lazy(loader);
+  squareLazyByMemberCount.set(n, LazyComp);
+  return LazyComp;
+}
+
+/** Warm the dynamic import so the first dialog open does not sit on Suspense fallback. */
+export function prefetchSquareGridTemplate(memberCount: number): void {
+  if (memberCount > 0) void getCachedLazySquareComponent(memberCount);
+}
+
 // Hexagon SVG modules and path resolver
 const hexagonSvgModules = import.meta.glob('./hexagon/*.svg', { as: 'raw' });
 const getHexagonSvgPath = (n: number): string | null => {
@@ -99,9 +127,6 @@ export const GridPreview: React.FC<GridPreviewProps> = ({
     const crop = (m as any).crop ? JSON.stringify((m as any).crop) : '';
     return `${id}:${p.length}:${p.slice(0, 64)}:${crop}`;
   };
-
-  // Map of all TSX components in this folder
-  const componentModules = import.meta.glob('./square/*.tsx');
 
   // Map size to target pixel dimension for Cloudinary transforms
   const targetPx = React.useMemo(() => {
@@ -247,33 +272,26 @@ export const GridPreview: React.FC<GridPreviewProps> = ({
 
   // Load the specific grid template component based on member count and template type
   useEffect(() => {
-    const loadComponentByNumber = async (n: number) => {
-      setLoadError(null);
-      setPreviewComp(null);
-
+    const loadComponentByNumber = (n: number) => {
       if (!/^[0-9]+$/.test(`${n}`)) {
         setLoadError('Please enter a valid number.');
+        setPreviewComp(null);
         return;
       }
 
       // For hexagonal template: use HexagonSvgGrid if n.svg exists
       if (template === 'hexagonal' && getHexagonSvgPath(n)) {
-        setPreviewComp(null); // HexagonSvgGrid rendered directly, not via PreviewComp
+        setLoadError(null);
+        setPreviewComp(null);
         return;
       }
 
-      // For square template: load square/n.tsx
-      const path = `./square/${n}.tsx` as const;
-      if (componentModules[path]) {
-        try {
-          const loader = componentModules[path] as () => Promise<{ default: React.ComponentType<any> }>;
-          const LazyComp = lazy(loader);
-          setPreviewComp(() => LazyComp);
-        } catch (error) {
-          console.error('Error loading component:', error);
-          setLoadError(`Error loading component ${n}.tsx`);
-        }
+      const LazyComp = getCachedLazySquareComponent(n);
+      if (LazyComp) {
+        setLoadError(null);
+        setPreviewComp(() => LazyComp);
       } else {
+        setPreviewComp(null);
         setLoadError(`Template ${n} will be available soon.`);
       }
     };

@@ -1,5 +1,4 @@
-
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Download, Eye, CheckSquare, Square, CheckCircle2, AlertCircle, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -7,6 +6,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { GridVariant } from '@/utils/gridVariantGenerator';
 import { Order } from '@/types/admin';
+import { prefetchSquareGridTemplate } from '@/components/GridPreview';
 import { SquareVariantLivePreview } from './SquareVariantLivePreview';
 import { renderSquareVariantPreviewToDataUrl } from './renderSquareVariantPreview';
 import { toast } from 'sonner';
@@ -79,6 +79,12 @@ export const CenterVariantsGallery: React.FC<CenterVariantsGalleryProps> = ({
   const [selectedVariants, setSelectedVariants] = useState<string[]>([]);
   const [previewVariant, setPreviewVariant] = useState<GridVariant | null>(null);
   const useLiveSquarePreview = Boolean(order && order.gridTemplate === 'square' && order.members.length <= 23);
+
+  useEffect(() => {
+    if (!order || order.gridTemplate !== 'square' || !order.members?.length) return;
+    const borderSlots = Math.max(1, order.members.length - 1);
+    prefetchSquareGridTemplate(borderSlots);
+  }, [order?.id, order?.gridTemplate, order?.members?.length]);
 
   const handleSelectAll = () => {
     if (selectedVariants.length === variants.length) {
@@ -362,8 +368,8 @@ export const CenterVariantsGallery: React.FC<CenterVariantsGalleryProps> = ({
                     />
                   </div>
 
-                  {/* Action Buttons */}
-                  {imageData && (
+                  {/* Action Buttons: preview uses live square layout when available (matches thumbnails); download still needs rendered asset when present */}
+                  {(imageData || (useLiveSquarePreview && order)) && (
                     <div className="absolute bottom-2 right-2 flex space-x-1">
                       <Button
                         size="sm"
@@ -376,22 +382,24 @@ export const CenterVariantsGallery: React.FC<CenterVariantsGalleryProps> = ({
                       >
                         <Eye className="h-4 w-4" />
                       </Button>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={isDownloading}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDownloadSingle(variant.id);
-                        }}
-                        className={`h-8 w-8 p-0 bg-white/80 backdrop-blur-sm ${downloadStatus === 'success' ? 'text-green-600' : downloadStatus === 'error' ? 'text-red-600' : ''}`}
-                      >
-                        {downloadStatus === 'downloading' ? (
-                          <RefreshCw className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Download className="h-4 w-4" />
-                        )}
-                      </Button>
+                      {imageData && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={isDownloading}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDownloadSingle(variant.id);
+                          }}
+                          className={`h-8 w-8 p-0 bg-white/80 backdrop-blur-sm ${downloadStatus === 'success' ? 'text-green-600' : downloadStatus === 'error' ? 'text-red-600' : ''}`}
+                        >
+                          {downloadStatus === 'downloading' ? (
+                            <RefreshCw className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Download className="h-4 w-4" />
+                          )}
+                        </Button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -406,15 +414,28 @@ export const CenterVariantsGallery: React.FC<CenterVariantsGalleryProps> = ({
         })}
       </div>
 
-      {/* Preview Dialog */}
+      {/* Preview Dialog: same live React grid as thumbnails — server PNGs can mismatch slot layout for some counts */}
       <Dialog open={!!previewVariant} onOpenChange={() => setPreviewVariant(null)}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               Preview: {previewVariant?.centerMember.name} in Center
             </DialogTitle>
           </DialogHeader>
-          {previewVariant && renderedImages[previewVariant.id] && (
+          {previewVariant && order && useLiveSquarePreview ? (
+            <div className="flex justify-center py-2">
+              <div className="max-h-[75vh] overflow-auto flex items-center justify-center">
+                <div className="origin-center scale-[0.72] sm:scale-[0.82]">
+                  <SquareVariantLivePreview
+                    order={order}
+                    variant={previewVariant}
+                    size="xlarge"
+                    mirrorFooterName={false}
+                  />
+                </div>
+              </div>
+            </div>
+          ) : previewVariant && renderedImages[previewVariant.id] ? (
             <div className="flex justify-center">
               <div className="relative inline-block max-w-full">
                 <img
@@ -427,16 +448,19 @@ export const CenterVariantsGallery: React.FC<CenterVariantsGalleryProps> = ({
                 <div
                   className="absolute bottom-[2%] right-[2%] text-black font-bold drop-shadow-[0_0_2px_rgba(255,255,255,1)]"
                   style={{
-                    transform: 'scaleX(-1)',
                     fontSize: 'clamp(14px, 4vw, 36px)',
-                    WebkitTextStroke: '1px white'
+                    WebkitTextStroke: '1px white',
                   }}
                 >
                   {previewVariant.centerMember.name}
                 </div>
               </div>
             </div>
-          )}
+          ) : previewVariant ? (
+            <p className="text-center text-sm text-muted-foreground py-8">
+              Preview image is not ready yet. Try again after rendering finishes.
+            </p>
+          ) : null}
         </DialogContent>
       </Dialog>
     </div>

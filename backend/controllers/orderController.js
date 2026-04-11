@@ -621,22 +621,42 @@ export const createOrderDirect = async (req, res) => {
       groupId: groupId || undefined
     });
 
-    // Create ambassador reward if group has ambassador
+    // Mark all group members as paid if groupId is provided
     if (groupId) {
       try {
-        const group = await Group.findById(groupId).select('ambassadorId members').lean();
+        const group = await Group.findById(groupId);
+        if (group) {
+          // Mark all members as paid
+          group.members.forEach(m => {
+            if (!m.paidDeposit) {
+              m.paidDeposit = true;
+              m.depositOrderId = clientOrderId;
+              m.depositPaymentId = `DIRECT-${Date.now()}`;
+              m.depositPaidAt = new Date();
+              m.depositAmountPaise = (group.pricePerMember || (group.ambassadorId ? 129 : 149)) * 100;
+            }
+          });
+          group.status = 'paid';
+          await group.save();
+          console.log(`[Order] Marked all members as paid for group ${groupId}`);
 
-        if (group && group.ambassadorId) {
-          // Calculate order value from group's price or fallback
-          const memberCount = group.members?.length || 0;
-          const perItemTotal = group.pricePerMember || (group.ambassadorId ? 149 : 129);
-          const orderValue = perItemTotal * memberCount;
+          // Create ambassador reward if group has ambassador
+          if (group.ambassadorId) {
+            try {
+              // Calculate order value from group's price or fallback
+              const memberCount = group.members?.length || 0;
+              const perItemTotal = group.pricePerMember || (group.ambassadorId ? 129 : 149);
+              const orderValue = perItemTotal * memberCount;
 
-          await upsertReward({ groupId, orderValue });
-          console.log(`[Order] Created reward for group ${groupId}`);
+              await upsertReward({ groupId, orderValue });
+              console.log(`[Order] Created reward for group ${groupId}`);
+            } catch (rewardError) {
+              console.error('[Order] Failed to create ambassador reward:', rewardError.message);
+            }
+          }
         }
-      } catch (rewardError) {
-        console.error('[Order] Failed to create ambassador reward:', rewardError.message);
+      } catch (groupError) {
+        console.error('[Order] Failed to update group members status:', groupError.message);
       }
     }
 

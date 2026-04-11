@@ -47,7 +47,7 @@ const JoinGroup = () => {
     submitPhotoUrl,
     isUploadingPhoto,
     photoFile,
-    isProcessingPayment,
+
     isPhoneVerified,
     onPhoneVerified,
     joinPricing,
@@ -229,7 +229,7 @@ const JoinGroup = () => {
                         purpose="joinGroup"
                         onVerified={(phone10) => onPhoneVerified('+91' + phone10)}
                         className="bg-slate-50/70"
-                        disabled={isSubmitting || isProcessingPayment}
+                        disabled={isSubmitting}
                       />
                     )}
 

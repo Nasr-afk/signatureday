@@ -236,16 +236,7 @@ const Editor = () => {
     fetchGroup();
   }, [groupId, getGroup, navigate]);
 
-  const loadRazorpayScript = (): Promise<boolean> =>
-    new Promise((resolve) => {
-      if (document.getElementById('razorpay-sdk')) return resolve(true);
-      const script = document.createElement('script');
-      script.id = 'razorpay-sdk';
-      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-      script.onload = () => resolve(true);
-      script.onerror = () => resolve(false);
-      document.body.appendChild(script);
-    });
+
 
   const handleBulkPayment = async () => {
     if (!group || !groupId) return;
@@ -255,190 +246,7 @@ const Editor = () => {
     setShippingModalOpen(true);
   };
 
-  const processBulkPaymentWithShipping = async () => {
-    if (!group || !groupId) return;
 
-    // Validate shipping info
-    if (!shippingInfo.name || !shippingInfo.phone || !shippingInfo.line1 || !shippingInfo.city || !shippingInfo.postalCode) {
-      toast.error('Please fill in all required shipping details');
-      return;
-    }
-
-    const unpaidMembers = group.members.filter((m: Member) => !m.paidDeposit);
-
-    setIsProcessingBulkPayment(true);
-    toast.info('Initializing payment...');
-    try {
-      console.log('Starting bulk payment process...');
-      const scriptLoaded = await loadRazorpayScript();
-      console.log('Razorpay script loaded:', scriptLoaded);
-      if (!scriptLoaded) throw new Error('Failed to load Razorpay SDK');
-
-      toast.info('Creating order...');
-      console.log('Creating Razorpay order...');
-
-      const itemsAmount = unpaidMembers.length * getEffectivePricePerMember(group);
-      const totalAmount = itemsAmount;
-      const amountPaise = Math.round(totalAmount * 100);
-
-      const order = await paymentsApi.createOrder(
-        amountPaise,
-        `b_${groupId.slice(-12)}_${Date.now()}`,
-        {
-          groupId,
-          type: 'bulk_payment',
-          shipping: shippingInfo
-        }
-      );
-
-      console.log('Order created:', order);
-      toast.info('Fetching payment key...');
-      const { keyId } = await paymentsApi.getKey();
-      console.log('Key fetched:', !!keyId);
-
-      const shouldUseDevBypass =
-        window.location.hostname === 'localhost' &&
-        typeof keyId === 'string' &&
-        keyId.startsWith('rzp_test_');
-
-      if (shouldUseDevBypass) {
-        toast.info('Using local test payment bypass...');
-
-        const invoiceFileName = `Invoice-${Date.now()}.pdf`;
-        const invoicePdfBase64 = await generateInvoicePdfBase64(
-          {
-            name: 'CHITLU INNOVATIONS PRIVATE LIMITED',
-            address: 'G2, Win Win Towers, Siddhi Vinayaka Nagar, Madhapur, Hyderabad, Telangana – 500081, India',
-            gstin: '36AAHCC5155C1ZW',
-            cin: 'U74999TG2018PTC123754',
-            email: 'support@signatureday.com',
-            logoUrl: '/images/shelf-merch-logo.webp',
-          },
-          {
-            invoiceId: `INV-${Date.now()}`,
-            orderId: order.id,
-            dateISO: new Date().toISOString(),
-            customerName: shippingInfo.name,
-            customerEmail: shippingInfo.email,
-            billingAddress: `${shippingInfo.line1}, ${shippingInfo.line2 ? shippingInfo.line2 + ', ' : ''}${shippingInfo.city}, ${shippingInfo.state} - ${shippingInfo.postalCode}`,
-            shipping: 0,
-            shippingGst: 0,
-          },
-          unpaidMembers.map(m => ({
-            description: `Signature Day Member - ${m.name}`,
-            hsn: '6109',
-            quantity: 1,
-            unitPrice: !!group.ambassadorId ? 95 : 110,
-            printPrice: !!group.ambassadorId ? 28 : 32,
-            taxRate: 0,
-          }))
-        );
-
-        const verifyRes = await paymentsApi.verifyBulk({
-          groupId,
-          unpaidMemberRolls: unpaidMembers.map((m: Member) => m.memberRollNumber),
-          shipping: shippingInfo,
-          invoicePdfBase64,
-          invoiceFileName,
-          devBypass: true,
-        });
-
-        if (!verifyRes.success) throw new Error(verifyRes.message || 'Local payment bypass failed');
-        toast.success('Local test payment completed. Order has been placed.');
-        setShippingModalOpen(false);
-        setIsProcessingBulkPayment(false);
-        navigate(`/success?groupId=${group.id}`);
-        return;
-      }
-
-      const options = {
-        key: keyId,
-        amount: order.amount,
-        currency: 'INR',
-        name: 'Signature Day',
-        description: `Group Payment: ${group.name} (${unpaidMembers.length} members + Shipping)`,
-        order_id: order.id,
-        prefill: {
-          name: shippingInfo.name,
-          email: shippingInfo.email,
-          contact: shippingInfo.phone
-        },
-        handler: async (response: any) => {
-          try {
-            toast.info('Verifying payment and generating invoice...');
-
-            // Generate invoice PDF
-            const invoiceFileName = `Invoice-${Date.now()}.pdf`;
-            const invoicePdfBase64 = await generateInvoicePdfBase64(
-              {
-                name: 'CHITLU INNOVATIONS PRIVATE LIMITED',
-                address: 'G2, Win Win Towers, Siddhi Vinayaka Nagar, Madhapur, Hyderabad, Telangana – 500081, India',
-                gstin: '36AAHCC5155C1ZW',
-                cin: 'U74999TG2018PTC123754',
-                email: 'support@signatureday.com',
-                logoUrl: '/images/shelf-merch-logo.webp',
-              },
-              {
-                invoiceId: `INV-${Date.now()}`,
-                orderId: order.id,
-                dateISO: new Date().toISOString(),
-                customerName: shippingInfo.name,
-                customerEmail: shippingInfo.email,
-                billingAddress: `${shippingInfo.line1}, ${shippingInfo.line2 ? shippingInfo.line2 + ', ' : ''}${shippingInfo.city}, ${shippingInfo.state} - ${shippingInfo.postalCode}`,
-                shipping: 0,
-                shippingGst: 0,
-              },
-              unpaidMembers.map(m => ({
-                description: `Signature Day Member - ${m.name}`,
-                hsn: '6109',
-                quantity: 1,
-                unitPrice: !!group.ambassadorId ? 95 : 110,
-                printPrice: !!group.ambassadorId ? 28 : 32,
-                taxRate: 0,
-              }))
-            );
-
-            const verifyRes = await paymentsApi.verifyBulk({
-              ...response,
-              groupId,
-              unpaidMemberRolls: unpaidMembers.map((m: Member) => m.memberRollNumber),
-              shipping: shippingInfo,
-              invoicePdfBase64,
-              invoiceFileName
-            });
-
-            if (!verifyRes.success) throw new Error(verifyRes.message || 'Payment verification failed');
-            toast.success('Payment successful! Order has been placed.');
-            setShippingModalOpen(false);
-
-            // Navigate to success page
-            navigate(`/success?groupId=${group.id}`);
-          } catch (err) {
-            console.error(err);
-            toast.error(err instanceof Error ? err.message : 'Failed to verify payment');
-          } finally {
-            setIsProcessingBulkPayment(false);
-          }
-        },
-        modal: { ondismiss: () => setIsProcessingBulkPayment(false) },
-        theme: { color: '#6d28d9' }
-      };
-
-      console.log('Initializing Razorpay with options:', { ...options, key: 'HIDDEN' });
-      const rzp = new (window as any).Razorpay(options);
-      console.log('Razorpay instance created, opening modal...');
-
-      // Close shipping modal before opening Razorpay to prevent Radix UI pointer-events interference
-      setShippingModalOpen(false);
-
-      rzp.open();
-      toast.info('Razorpay modal opening...');
-    } catch (err) {
-      console.error(err);
-      toast.error(err instanceof Error ? err.message : 'Payment failed');
-      setIsProcessingBulkPayment(false);
-    }
-  };
 
   const handleSendPaymentLink = async (member: Member) => {
     if (!groupId) return;
@@ -562,22 +370,12 @@ const Editor = () => {
     if (!group || !user) return;
 
     const current = group.members.length;
-    const expected = group.totalMembers;
 
     if (current === 0) {
       toast.error('No members have joined yet. Share the link to start collecting photos.');
       return;
     }
 
-    const unpaidMembers = group.members.filter((m: Member) => !m.paidDeposit);
-
-    // If unpaid members exist, they MUST pay before placing final order
-    if (unpaidMembers.length > 0) {
-      handleBulkPayment();
-      return;
-    }
-
-    // If it's a direct checkout (already paid), just open shipping modal
     setShippingModalOpen(true);
   };
 
@@ -878,35 +676,18 @@ const Editor = () => {
                   <CardContent className="space-y-3 sm:space-y-4">
                     {isLeader && (
                       <div className="p-4 bg-purple-50/50 rounded-xl border border-purple-100 mb-2">
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-sm font-medium text-gray-700">Unpaid Members</span>
-                          <Badge variant="outline" className="text-orange-600 border-orange-200 bg-orange-50">
-                            {unpaidMembers.length}
-                          </Badge>
+                        <div className="flex items-center justify-between mb-4 text-center">
+                          <span className="text-sm font-medium text-gray-700 mx-auto">
+                            Finalize your design and place the order for your class.
+                          </span>
                         </div>
-                        <div className="flex items-center justify-between mb-4">
-                          <span className="text-sm font-medium text-gray-700">Total Due</span>
-                          <span className="text-lg font-bold text-purple-600">₹{totalUnpaidAmount}</span>
-                        </div>
-                        {unpaidMembers.length > 0 && (
-                          <Button
-                            onClick={handleBulkPayment}
-                            disabled={isProcessingBulkPayment}
-                            className="w-full bg-gradient-to-r from-purple-600 to-pink-600 text-white shadow-md hover:shadow-lg transition-all text-xs"
-                          >
-                            {isProcessingBulkPayment ? (
-                              <RefreshCw className="h-3 w-3 mr-2 animate-spin" />
-                            ) : (
-                              <CreditCard className="h-3 w-3 mr-2" />
-                            )}
-                            {isProcessingBulkPayment ? "Processing..." : `Pay ₹${totalUnpaidAmount} for class`}
-                          </Button>
-                        )}
-                        {unpaidMembers.length === 0 && (
-                          <div className="text-center text-xs text-green-600 font-medium">
-                            All members have paid!
-                          </div>
-                        )}
+                        <Button
+                          onClick={handleCheckout}
+                          className="w-full bg-gradient-to-r from-purple-600 to-pink-600 text-white shadow-md hover:shadow-lg transition-all text-sm font-bold h-11"
+                        >
+                          <CreditCard className="h-4 w-4 mr-2" />
+                          Finalize Order
+                        </Button>
                       </div>
                     )}
 
@@ -969,38 +750,7 @@ const Editor = () => {
                               <p className="text-xs sm:text-sm text-gray-500 truncate">Roll No. {member.memberRollNumber}</p>
                             </div>
                             <div className="flex items-center gap-2">
-                              {member.paidDeposit ? (
-                                <Badge className="bg-green-100 text-green-700 hover:bg-green-100 border-none text-[10px] px-1.5">Paid</Badge>
-                              ) : (
-                                <Badge variant="outline" className="text-orange-600 border-orange-200 bg-orange-50 text-[10px] px-1.5">Unpaid</Badge>
-                              )}
-                              {isLeader && !member.paidDeposit && (
-                                <TooltipProvider>
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <Button
-                                        size="sm"
-                                        variant="ghost"
-                                        className="text-purple-600 hover:bg-purple-100 h-8 w-8 p-0 rounded-full transition-all border border-purple-100"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          handleSendPaymentLink(member);
-                                        }}
-                                        disabled={isSendingLink === member.memberRollNumber}
-                                      >
-                                        {isSendingLink === member.memberRollNumber ? (
-                                          <RefreshCw className="h-3 w-3 animate-spin" />
-                                        ) : (
-                                          <Send className="h-3 w-3" />
-                                        )}
-                                      </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent side="left" className="bg-purple-600 text-white border-none shadow-lg">
-                                      <p className="text-xs font-semibold">Send Payment Link</p>
-                                    </TooltipContent>
-                                  </Tooltip>
-                                </TooltipProvider>
-                              )}
+
                             </div>
                           </div>
                         ))}
@@ -1191,16 +941,11 @@ const Editor = () => {
 
                   <div className="border-t border-purple-100 my-2 pt-2"></div>
 
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-600">Pending Member Deposits:</span>
-                    <span className="font-semibold">₹{unpaidMembers.length * getEffectivePricePerMember(group)}</span>
-                  </div>
-
                   <div className="border-t border-purple-200 my-4 pt-4">
                     <div className="flex justify-between items-center">
-                      <span className="text-lg font-bold text-gray-900">Grand Total:</span>
-                      <span className="text-2xl font-black text-purple-600">
-                        ₹{Math.round((unpaidMembers.length * getEffectivePricePerMember(group)) * 100) / 100}
+                      <span className="text-lg font-bold text-gray-900">Total Status:</span>
+                      <span className="text-xl font-bold text-purple-600">
+                        Ready to Place
                       </span>
                     </div>
                   </div>
@@ -1223,14 +968,12 @@ const Editor = () => {
               Cancel
             </Button>
             <Button
-              onClick={unpaidMembers.length > 0 ? processBulkPaymentWithShipping : createOrderDirectly}
-              disabled={isProcessingBulkPayment || isProcessingOrder}
+              onClick={createOrderDirectly}
+              disabled={isProcessingOrder}
               className="sm:flex-1 bg-gradient-to-r from-purple-600 to-pink-600 text-white shadow-lg hover:shadow-xl transition-all h-12 text-lg font-bold"
             >
-              {isProcessingBulkPayment || isProcessingOrder ? (
+              {isProcessingOrder ? (
                 <RefreshCw className="h-5 w-5 animate-spin" />
-              ) : unpaidMembers.length > 0 ? (
-                `Finalize Order`
               ) : (
                 'Finalize Order'
               )}

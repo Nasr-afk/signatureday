@@ -31,22 +31,7 @@ interface Errors {
 
 const VERIFIED_MAX_AGE_MINUTES = Number(import.meta.env.VITE_OTP_VERIFIED_MAX_AGE_MINUTES || 30);
 
-declare global {
-  interface Window {
-    Razorpay: any;
-  }
-}
 
-const loadRazorpayScript = (): Promise<boolean> =>
-  new Promise((resolve) => {
-    if (document.getElementById('razorpay-sdk')) return resolve(true);
-    const script = document.createElement('script');
-    script.id = 'razorpay-sdk';
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
 
 export const useJoinGroup = (groupId: string | undefined) => {
   const navigate = useNavigate();
@@ -76,7 +61,7 @@ export const useJoinGroup = (groupId: string | undefined) => {
   const [group, setGroup] = useState<Group | undefined>(undefined);
   const [previewTemplate, setPreviewTemplate] = useState<GridTemplate>('square');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+
   const [formTouched, setFormTouched] = useState(false);
   const [loadingGroup, setLoadingGroup] = useState<boolean>(true);
   const [submitPhotoUrl, setSubmitPhotoUrl] = useState<string>('');
@@ -406,7 +391,7 @@ export const useJoinGroup = (groupId: string | undefined) => {
     group,
     previewTemplate,
     isSubmitting,
-    isProcessingPayment,
+
     loadingGroup,
     isLoading,
     formTouched,

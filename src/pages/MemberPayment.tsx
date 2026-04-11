@@ -48,78 +48,6 @@ const MemberPayment = () => {
         fetchData();
     }, [groupId, memberRollNumber, getGroup]);
 
-    const loadRazorpayScript = (): Promise<boolean> =>
-        new Promise((resolve) => {
-            if (document.getElementById('razorpay-sdk')) return resolve(true);
-            const script = document.createElement('script');
-            script.id = 'razorpay-sdk';
-            script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-            script.onload = () => resolve(true);
-            script.onerror = () => resolve(false);
-            document.body.appendChild(script);
-        });
-
-    const handlePayment = async () => {
-        if (!group || !member) return;
-        setIsProcessing(true);
-        try {
-            const scriptLoaded = await loadRazorpayScript();
-            if (!scriptLoaded) throw new Error('Failed to load Razorpay SDK');
-
-            const amount = getEffectivePricePerMember(group);
-            const amountPaise = amount * 100;
-
-            const order = await paymentsApi.createOrder(
-                amountPaise,
-                `m_${memberRollNumber.slice(0, 10)}_${Date.now()}`,
-                { groupId, memberRollNumber, type: 'individual_payment' }
-            );
-
-            const { keyId } = await paymentsApi.getKey();
-
-            const options = {
-                key: keyId,
-                amount: order.amount,
-                currency: 'INR',
-                name: 'Signature Day',
-                description: `Payment for ${group.name}`,
-                order_id: order.id,
-                prefill: {
-                    name: member.name,
-                    email: member.email,
-                    contact: member.phone
-                },
-                handler: async (response: any) => {
-                    try {
-                        const verifyRes = await paymentsApi.verifyBulk({
-                            ...response,
-                            groupId,
-                            unpaidMemberRolls: [memberRollNumber]
-                        });
-
-                        if (!verifyRes.success) throw new Error(verifyRes.message || 'Payment verification failed');
-                        setIsSuccess(true);
-                        toast.success('Payment successful!');
-                    } catch (err) {
-                        console.error(err);
-                        toast.error(err instanceof Error ? err.message : 'Failed to verify payment');
-                    } finally {
-                        setIsProcessing(false);
-                    }
-                },
-                modal: { ondismiss: () => setIsProcessing(false) },
-                theme: { color: '#6d28d9' }
-            };
-
-            const rzp = new (window as any).Razorpay(options);
-            rzp.open();
-        } catch (err) {
-            console.error(err);
-            toast.error(err instanceof Error ? err.message : 'Payment failed');
-            setIsProcessing(false);
-        }
-    };
-
     if (isLoading) {
         return (
             <div className="min-h-screen flex items-center justify-center bg-gray-50">
@@ -150,19 +78,17 @@ const MemberPayment = () => {
             <Card className="w-full max-w-lg shadow-2xl border-none">
                 <CardHeader className="text-center pb-2">
                     <div className="mx-auto w-16 h-16 bg-purple-100 rounded-full flex items-center justify-center mb-4">
-                        <CheckCircle2 className={`h-8 w-8 ${isSuccess ? 'text-green-600' : 'text-purple-600'}`} />
+                        <CheckCircle2 className="h-8 w-8 text-green-600" />
                     </div>
                     <CardTitle className="text-2xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 text-transparent bg-clip-text">
-                        {isSuccess ? 'Payment Successful!' : 'Complete Your Payment'}
+                        Registration Complete!
                     </CardTitle>
                     <CardDescription className="text-base text-gray-600">
-                        {isSuccess
-                            ? `Thank you, ${member.name}! Your payment has been confirmed.`
-                            : `Hi ${member.name}, please complete your payment for ${group.name}.`}
+                        Hi {member.name}, you have successfully joined {group.name}.
                     </CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-6 pt-6">
-                    <div className="p-4 bg-gray-50 rounded-xl space-y-3">
+                <CardContent className="space-y-6 pt-6 text-center">
+                    <div className="p-4 bg-gray-50 rounded-xl space-y-3 text-left">
                         <div className="flex justify-between items-center text-sm">
                             <span className="text-gray-500">Group Name</span>
                             <span className="font-semibold text-gray-900">{group.name}</span>
@@ -175,38 +101,21 @@ const MemberPayment = () => {
                             <span className="text-gray-500">Roll Number</span>
                             <span className="font-semibold text-gray-900">{member.memberRollNumber}</span>
                         </div>
-                        <div className="pt-3 border-t border-gray-200 flex justify-between items-center">
-                            <span className="text-base font-bold text-gray-900">Amount to Pay</span>
-                            <span className="text-2xl font-extrabold text-purple-600">₹{getEffectivePricePerMember(group)}</span>
-                        </div>
                     </div>
 
-                    {!isSuccess ? (
-                        <Button
-                            onClick={handlePayment}
-                            disabled={isProcessing}
-                            className="w-full bg-gradient-to-r from-purple-600 to-pink-600 text-white h-12 text-lg font-bold shadow-lg hover:shadow-xl transition-all"
-                        >
-                            {isProcessing ? (
-                                <>
-                                    <RefreshCw className="h-5 w-5 mr-2 animate-spin" />
-                                    Processing...
-                                </>
-                            ) : (
-                                `Pay ₹${getEffectivePricePerMember(group)} Now`
-                            )}
-                        </Button>
-                    ) : (
-                        <Button
-                            onClick={() => navigate(`/success?groupId=${groupId}`)}
-                            className="w-full bg-green-600 text-white h-12 text-lg font-bold shadow-lg hover:shadow-xl transition-all"
-                        >
-                            Go to Group Page
-                        </Button>
-                    )}
+                    <p className="text-gray-600">
+                        Your group leader will finalize the order for the entire class. No further action is required from your side.
+                    </p>
+
+                    <Button
+                        onClick={() => navigate(`/success?groupId=${groupId}`)}
+                        className="w-full bg-gradient-to-r from-purple-600 to-pink-600 text-white h-12 text-lg font-bold shadow-lg hover:shadow-xl transition-all"
+                    >
+                        Go to Group Page
+                    </Button>
 
                     <p className="text-center text-xs text-gray-400">
-                        Secure payment processing by Razorpay
+                        Signature Day - Class of {group.yearOfPassing}
                     </p>
                 </CardContent>
             </Card>

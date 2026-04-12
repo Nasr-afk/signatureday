@@ -432,8 +432,7 @@ const GridBoard: React.FC<GridBoardProps> = ({ previewMember, existingMembers = 
             style={{
               display: 'grid',
               gap: 'var(--gap)',
-              gridAutoFlow: 'column',
-              gridAutoColumns: 'var(--cell)',
+              gridTemplateColumns: 'repeat(3, var(--cell))',
               gridAutoRows: 'var(--row)',
               justifyContent: 'center',
             } as React.CSSProperties}
@@ -500,10 +499,7 @@ const GridBoard: React.FC<GridBoardProps> = ({ previewMember, existingMembers = 
             {/* Left border cell */}
             <div
               className="grid-cell active:animate-grid-pulse relative overflow-hidden cursor-pointer"
-              style={{
-                ...(getCellStyleWithFallback(cid('left', rowIndex + 1, 0)) as any),
-                transform: 'translateY(calc(var(--row) / 2))',
-              } as React.CSSProperties}
+              style={getCellStyleWithFallback(cid('left', rowIndex + 1, 0))}
               onClick={() => handleCellClick(cid('left', rowIndex + 1, 0))}
               role="button"
               tabIndex={0}
@@ -577,10 +573,7 @@ const GridBoard: React.FC<GridBoardProps> = ({ previewMember, existingMembers = 
             {/* Right border cell */}
             <div
               className="grid-cell active:animate-grid-pulse relative overflow-hidden cursor-pointer flex items-center justify-center"
-              style={{
-                ...(getCellStyleWithFallback(cid('right', rowIndex + 1, 4)) as any),
-                transform: 'translateY(calc(var(--row) / 2))',
-              } as React.CSSProperties}
+              style={getCellStyleWithFallback(cid('right', rowIndex + 1, 4))}
               onClick={() => handleCellClick(cid('right', rowIndex + 1, 4))}
               role="button"
               tabIndex={0}
@@ -607,8 +600,7 @@ const GridBoard: React.FC<GridBoardProps> = ({ previewMember, existingMembers = 
             style={{
               display: 'grid',
               gap: 'var(--gap)',
-              gridAutoFlow: 'column',
-              gridAutoColumns: 'var(--cell)',
+              gridTemplateColumns: 'repeat(3, var(--cell))',
               gridAutoRows: 'var(--row)',
               justifyContent: 'center',
             } as React.CSSProperties}

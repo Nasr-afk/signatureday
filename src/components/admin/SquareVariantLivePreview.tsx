@@ -5,6 +5,22 @@ import { Order } from '@/types/admin';
 import { GridVariant } from '@/utils/gridVariantGenerator';
 import { Member } from '@/context/CollageContext';
 
+/** 10th perimeter slot for 10-person orders (9 real border + 1 layout slot). Reuses a photo so no gray placeholder. */
+const SQUARE_BORDER_PAD_ID = '__square_border_layout_pad__';
+function squareBorderPadMember(fillFrom: Member): Member {
+  return {
+    id: SQUARE_BORDER_PAD_ID,
+    name: '',
+    photo: fillFrom.photo || '',
+    vote: 'square',
+    joinedAt: new Date(0),
+    memberRollNumber: '',
+    zoomLevel: fillFrom.zoomLevel,
+    crop: fillFrom.crop,
+    cropVersion: fillFrom.cropVersion ?? null,
+  };
+}
+
 interface SquareVariantLivePreviewProps {
   order: Order;
   variant: GridVariant;
@@ -68,13 +84,24 @@ export const SquareVariantLivePreview: React.FC<SquareVariantLivePreviewProps> =
     [variant.members, variant.centerIndex]
   );
 
+  const squareGridMembers = useMemo(() => {
+    if (order.gridTemplate !== 'square') return borderMembersOnly;
+    // Total members 10 ⇒ 9 on border; pad to 10 so template matches symmetric 3+3 neck/hem (same as main grid preview).
+    // Reuse top-left border photo for the extra cell (only 9 people exist; avoids empty bottom-right).
+    if (order.members.length === 10 && borderMembersOnly.length === 9) {
+      const fill = borderMembersOnly[0];
+      return [...borderMembersOnly, squareBorderPadMember(fill)];
+    }
+    return borderMembersOnly;
+  }, [order.gridTemplate, order.members.length, borderMembersOnly]);
+
   return (
     <GridProvider>
       <div className="relative inline-block bg-white">
         <GridPreview
           template="square"
-          memberCount={Math.max(1, borderMembersOnly.length)}
-          members={borderMembersOnly}
+          memberCount={Math.max(1, squareGridMembers.length)}
+          members={squareGridMembers}
           activeMember={centerAsMember}
           size={size}
         />

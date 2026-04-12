@@ -435,8 +435,7 @@ const GridBoard: React.FC<GridBoardProps> = ({ previewMember, existingMembers = 
             style={{
               display: 'grid',
               gap: 'var(--gap)',
-              gridAutoFlow: 'column',
-              gridAutoColumns: 'var(--cell)',
+              gridTemplateColumns: 'repeat(6, var(--cell))',
               gridAutoRows: 'var(--row)',
               justifyContent: 'center',
             } as React.CSSProperties}
@@ -604,8 +603,7 @@ const GridBoard: React.FC<GridBoardProps> = ({ previewMember, existingMembers = 
             style={{
               display: 'grid',
               gap: 'var(--gap)',
-              gridAutoFlow: 'column',
-              gridAutoColumns: 'var(--cell)',
+              gridTemplateColumns: 'repeat(5, var(--cell))',
               gridAutoRows: 'var(--row)',
               justifyContent: 'center',
             } as React.CSSProperties}

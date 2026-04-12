@@ -82,7 +82,11 @@ export const CenterVariantsGallery: React.FC<CenterVariantsGalleryProps> = ({
 
   useEffect(() => {
     if (!order || order.gridTemplate !== 'square' || !order.members?.length) return;
-    const borderSlots = Math.max(1, order.members.length - 1);
+    // Match SquareVariantLivePreview: 10 total members ⇒ 10-slot template (pad member), not 9-slot.
+    const borderSlots =
+      order.members.length === 10
+        ? 10
+        : Math.max(1, order.members.length - 1);
     prefetchSquareGridTemplate(borderSlots);
   }, [order?.id, order?.gridTemplate, order?.members?.length]);
 

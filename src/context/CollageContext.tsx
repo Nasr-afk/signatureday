@@ -52,6 +52,8 @@ export interface Group {
   pricePerMember?: number;
   referralCode?: string | null;
   referredAt?: Date | string | null;
+  /** Set to `paid` after the leader places the class order (create-direct). */
+  status?: 'created' | 'partially_paid' | 'fully_paid' | 'paid';
 }
 
 interface CollageContextType {

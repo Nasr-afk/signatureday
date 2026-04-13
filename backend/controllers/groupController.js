@@ -416,6 +416,7 @@ export const getGroupById = async (req, res) => {
         totalMembers: group.totalMembers,
         gridTemplate: group.gridTemplate,
         layoutMode: group.layoutMode,
+        status: group.status || 'created',
         shareLink: `/join/${group._id}`,
         createdAt: group.createdAt,
         leaderId: group.createdByUserId, // Return leaderId for frontend filtering

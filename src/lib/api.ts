@@ -302,6 +302,11 @@ export const ordersApi = {
     }, true);
   },
 
+  // Get latest shipping info for a group (for seamless checkout)
+  getLatestGroupShipping: (groupId: string) => {
+    return apiRequest<any>(`/orders/group/${groupId}/latest-shipping`, 'GET');
+  },
+
   // List orders (admin)
   getOrders: (params: PaginationParams & { status?: string; paid?: boolean; search?: string } = {}) => {
     const q = new URLSearchParams();

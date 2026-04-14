@@ -10,7 +10,11 @@ import {
   deleteOrder,
   getCenterVariants,
   patchCenterVariants,
+
   downloadCenterVariant,
+
+  getLatestGroupShipping,
+
   // ensureRender,
 } from '../controllers/orderController.js';
 
@@ -21,6 +25,9 @@ router.post('/', protect, isLeader, createOrder);
 
 // Create order directly without payment (for Editor checkout)
 router.post('/create-direct', protect, isLeader, createOrderDirect);
+
+// Get latest shipping info for a group (for seamless extensions)
+router.get('/group/:groupId/latest-shipping', protect, isLeader, getLatestGroupShipping);
 
 // Admin endpoints
 router.get('/', protect, isAdmin, getOrders);

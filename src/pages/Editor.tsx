@@ -73,6 +73,10 @@ const Editor = () => {
     country: 'India'
   });
 
+  const unpaidMembers = group?.members?.filter((m: Member) => !m.paidDeposit) || [];
+  const isFullyPaid = !!(group && (group.status === 'paid' || group.status === 'fully_paid') && unpaidMembers.length === 0);
+  const hasPlacedInitialOrder = !!(group && (group.status === 'paid' || group.status === 'fully_paid'));
+
   // Update shipping info when user changes
   useEffect(() => {
     if (user) {
@@ -84,6 +88,25 @@ const Editor = () => {
       }));
     }
   }, [user]);
+
+  // Fetch latest shipping info if an order was already placed (for seamless extensions)
+  useEffect(() => {
+    if (groupId && hasPlacedInitialOrder) {
+      ordersApi.getLatestGroupShipping(groupId)
+        .then(info => {
+          if (info) {
+            setShippingInfo(prev => ({
+              ...prev,
+              ...info
+            }));
+          }
+        })
+        .catch(err => {
+          // Silent fail - we'll just show the modal if fetch fails
+          console.warn('Failed to fetch latest shipping info:', err);
+        });
+    }
+  }, [groupId, hasPlacedInitialOrder]);
 
   const [userGroupsCount, setUserGroupsCount] = useState<number | null>(null);
 
@@ -240,8 +263,8 @@ const Editor = () => {
 
   const handleBulkPayment = async () => {
     if (!group || !groupId) return;
-    if (group.status === 'paid' || group.status === 'fully_paid') {
-      toast.info('An order has already been placed for this group.');
+    if (isFullyPaid) {
+      toast.info('Your group order is already fully paid.');
       return;
     }
     const unpaidMembers = group.members.filter((m: Member) => !m.paidDeposit);
@@ -353,9 +376,6 @@ const Editor = () => {
     );
   }
 
-  /** Backend sets group status when the class order exists (create-direct uses `paid`). */
-  const hasPlacedGroupOrder =
-    group.status === 'paid' || group.status === 'fully_paid';
 
   const getWinningTemplate = (votes: { square?: number; hexagonal?: number }, layoutMode?: string) => {
     // If the leader has finalized a layout, use it directly
@@ -377,8 +397,8 @@ const Editor = () => {
   const handleCheckout = async () => {
     if (!group || !user) return;
 
-    if (group.status === 'paid' || group.status === 'fully_paid') {
-      toast.info('An order has already been placed for this group.');
+    if (isFullyPaid) {
+      toast.info('Your group order is already fully paid.');
       return;
     }
 
@@ -389,14 +409,23 @@ const Editor = () => {
       return;
     }
 
+    // Bypass logic: if we already have shipping info from a previous order, go straight to creation
+    const isShippingComplete = !!(shippingInfo.line1?.trim() && shippingInfo.city?.trim() && shippingInfo.postalCode?.trim());
+    
+    if (hasPlacedInitialOrder && isShippingComplete) {
+      toast.loading('Processing updated order...', { id: 'order-processing' });
+      await createOrderDirectly();
+      return;
+    }
+
     setShippingModalOpen(true);
   };
 
   const createOrderDirectly = async () => {
     if (!group || !user) return;
 
-    if (group.status === 'paid' || group.status === 'fully_paid') {
-      toast.info('An order has already been placed for this group.');
+    if (isFullyPaid) {
+      toast.info('Your group order is already fully paid.');
       setShippingModalOpen(false);
       return;
     }
@@ -544,11 +573,13 @@ const Editor = () => {
   const isGridComplete = group.members.length === group.totalMembers;
 
   // Payment calculations
-  const unpaidMembers = group.members.filter((m: Member) => !m.paidDeposit);
   const pricePerMember = getEffectivePricePerMember(group);
-  const totalUnpaidAmount = unpaidMembers.length * pricePerMember;
   const joinedMemberCount = group.members.length;
   const estimatedClassTotal = pricePerMember * joinedMemberCount;
+  
+  const paidMembersCount = group.members.filter((m: Member) => m.paidDeposit).length;
+  const alreadyPaidAmount = paidMembersCount * pricePerMember;
+  const remainingBalance = unpaidMembers.length * pricePerMember;
   const showStandardBreakdown = pricePerMember === 129 || pricePerMember === 149;
   const breakdown149 = pricePerMember === 149;
   const ratePlanLabel =
@@ -710,13 +741,13 @@ const Editor = () => {
                   <CardContent className="space-y-3 sm:space-y-4">
                     {isLeader && (
                       <div className="p-4 bg-purple-50/50 rounded-xl border border-purple-100 mb-2">
-                        <div className="flex items-center justify-between mb-3 text-center">
                           <span className="text-sm font-medium text-gray-700 mx-auto">
-                            {hasPlacedGroupOrder
+                            {isFullyPaid
                               ? 'Your class order has been placed. Check your email for the payment QR code and next steps.'
-                              : 'Finalize your design and place the order for your class.'}
+                              : hasPlacedInitialOrder 
+                                ? 'New members have joined! Place an updated order to include them.'
+                                : 'Finalize your design and place the order for your class.'}
                           </span>
-                        </div>
 
                         <div className="rounded-lg border border-purple-200/80 bg-white/90 px-3 py-3 mb-4 text-left">
                           <p className="text-xs font-semibold uppercase tracking-wide text-purple-700 mb-1">
@@ -731,15 +762,35 @@ const Editor = () => {
                             </p>
                           ) : (
                             <>
-                              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                                <span className="text-sm text-gray-600">
-                                  ₹{pricePerMember.toLocaleString('en-IN')} × {joinedMemberCount} joined
-                                </span>
-                                <span className="text-lg font-bold text-gray-900 tabular-nums">
-                                  ₹{estimatedClassTotal.toLocaleString('en-IN')}
-                                </span>
-                              </div>
-                              <p className="text-xs text-gray-500 mt-1">Estimated class total (before shipping if any).</p>
+                                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                  <span className="text-sm text-gray-600">
+                                    ₹{pricePerMember.toLocaleString('en-IN')} × {joinedMemberCount} joined
+                                  </span>
+                                  <span className={`text-lg font-bold text-gray-900 tabular-nums ${hasPlacedInitialOrder && remainingBalance > 0 ? 'line-through opacity-50 text-sm' : ''}`}>
+                                    ₹{estimatedClassTotal.toLocaleString('en-IN')}
+                                  </span>
+                                </div>
+                                
+                                {hasPlacedInitialOrder && remainingBalance > 0 && (
+                                  <div className="mt-2 pt-2 border-t border-purple-100 space-y-1">
+                                    <div className="flex justify-between items-center text-xs text-gray-600">
+                                      <span>Already paid ({paidMembersCount} members)</span>
+                                      <span className="tabular-nums">-₹{alreadyPaidAmount.toLocaleString('en-IN')}</span>
+                                    </div>
+                                    <div className="flex justify-between items-center pt-1">
+                                      <span className="text-sm font-bold text-purple-700">Remaining Balance</span>
+                                      <span className="text-lg font-bold text-purple-700 tabular-nums">
+                                        ₹{remainingBalance.toLocaleString('en-IN')}
+                                      </span>
+                                    </div>
+                                  </div>
+                                )}
+                                
+                                <p className="text-xs text-gray-500 mt-1">
+                                  {hasPlacedInitialOrder && remainingBalance > 0 
+                                    ? 'Total for the additional members.' 
+                                    : 'Estimated class total (before shipping if any).'}
+                                </p>
                               {showStandardBreakdown && (
                                 <ul className="mt-2 pt-2 border-t border-purple-100 text-xs text-gray-600 space-y-1">
                                   <li className="flex justify-between gap-2">
@@ -762,11 +813,15 @@ const Editor = () => {
 
                         <Button
                           onClick={handleCheckout}
-                          disabled={hasPlacedGroupOrder}
+                          disabled={isFullyPaid}
                           className="w-full bg-gradient-to-r from-purple-600 to-pink-600 text-white shadow-md hover:shadow-lg transition-all text-sm font-bold h-11 disabled:opacity-60 disabled:pointer-events-none disabled:from-gray-400 disabled:to-gray-500"
                         >
                           <CreditCard className="h-4 w-4 mr-2" />
-                          {hasPlacedGroupOrder ? 'Order placed' : 'Place Order'}
+                          {isFullyPaid 
+                            ? 'Order placed' 
+                            : hasPlacedInitialOrder 
+                              ? `Pay Balance (₹${remainingBalance.toLocaleString('en-IN')})` 
+                              : 'Place Order'}
                         </Button>
                       </div>
                     )}
@@ -1039,20 +1094,19 @@ const Editor = () => {
                     <div className="flex justify-between items-center">
                       <span className="text-lg font-bold text-gray-900">Total Status:</span>
                       <span
-                        className={`text-xl font-bold ${hasPlacedGroupOrder ? 'text-green-600' : 'text-purple-600'}`}
+                        className={`text-xl font-bold ${isFullyPaid ? 'text-green-600' : 'text-purple-600'}`}
                       >
-                        {hasPlacedGroupOrder ? 'Order placed' : 'Ready to Place'}
+                        {isFullyPaid ? 'Order placed' : hasPlacedInitialOrder ? 'Balance Pending' : 'Ready to Place'}
                       </span>
                     </div>
                   </div>
 
-                  {hasPlacedGroupOrder ? (
+                  {isFullyPaid ? (
                     <div
                       className="rounded-lg border-2 border-green-200 bg-green-50/90 p-4 text-sm text-green-900"
                       role="status"
                     >
-                      This group’s order is already submitted. Use the payment QR code from your email to
-                      complete payment. Production begins after payment succeeds.
+                      This group’s order is already submitted and fully paid. Use the payment QR code from your email if you haven't received confirmation.
                     </div>
                   ) : (
                     <div
@@ -1065,22 +1119,17 @@ const Editor = () => {
                         </div>
                         <div className="min-w-0 space-y-2 text-sm leading-relaxed text-gray-800">
                           <p className="font-semibold text-purple-950">
-                            Before you place your order
+                            {hasPlacedInitialOrder ? 'Paying for additional members' : 'Before you place your order'}
                           </p>
                           <p>
-                            Your order will include the signatures of{' '}
-                            <span className="font-semibold text-gray-900">
-                              all {group.members.length} members
-                            </span>{' '}
-                            who have joined.
+                            {hasPlacedInitialOrder 
+                              ? `You are now placing an order for the ${unpaidMembers.length} additional members who joined.`
+                              : `Your order will include the signatures of all ${group.members.length} members who have joined.`}
                           </p>
                           <p>
                             After you place the order, you’ll receive a{' '}
                             <span className="font-semibold text-gray-900">QR code</span> to{' '}
                             <span className="font-semibold text-gray-900">complete payment</span>.
-                          </p>
-                          <p className="font-medium text-gray-900">
-                            Production starts only after your payment is successful.
                           </p>
                         </div>
                       </div>
@@ -1102,13 +1151,15 @@ const Editor = () => {
             </Button>
             <Button
               onClick={createOrderDirectly}
-              disabled={hasPlacedGroupOrder || isProcessingOrder}
+              disabled={isFullyPaid || isProcessingOrder}
               className="sm:flex-1 bg-gradient-to-r from-purple-600 to-pink-600 text-white shadow-lg hover:shadow-xl transition-all h-12 text-lg font-bold disabled:opacity-60 disabled:pointer-events-none disabled:from-gray-400 disabled:to-gray-500"
             >
               {isProcessingOrder ? (
                 <RefreshCw className="h-5 w-5 animate-spin" />
-              ) : hasPlacedGroupOrder ? (
+              ) : isFullyPaid ? (
                 'Order placed'
+              ) : hasPlacedInitialOrder ? (
+                'Pay Balance'
               ) : (
                 'Place Order'
               )}

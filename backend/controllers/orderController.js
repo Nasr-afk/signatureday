@@ -677,7 +677,7 @@ export const createOrderDirect = async (req, res) => {
       shipping.name = user.name || 'Customer';
     }
 
-    const order = await Order.create({
+    const orderData = {
       clientOrderId,
       status: payload.status || 'new',
       paid: true, // Mark as paid since there's no payment step
@@ -708,7 +708,25 @@ export const createOrderDirect = async (req, res) => {
         dpi: 300,
       },
       groupId: groupId || undefined
-    });
+    };
+
+    let order;
+    if (groupId) {
+      // Try to find an existing order for this group to update instead of duplicating
+      // We only update if it's still in 'new' status (not yet in production)
+      order = await Order.findOneAndUpdate(
+        { groupId, status: 'new' },
+        { $set: orderData },
+        { new: true }
+      );
+    }
+
+    if (!order) {
+      order = await Order.create(orderData);
+      console.log(`[Order] Created new order for group ${groupId || 'unknown'}`);
+    } else {
+      console.log(`[Order] Updated existing order for group ${groupId}`);
+    }
 
     // Mark all group members as paid if groupId is provided
     if (groupId) {
@@ -725,9 +743,10 @@ export const createOrderDirect = async (req, res) => {
               m.depositAmountPaise = (group.pricePerMember || (group.ambassadorId ? 129 : 149)) * 100;
             }
           });
+          const initialStatus = group.status;
           group.status = 'paid';
           await group.save();
-          console.log(`[Order] Marked all members as paid for group ${groupId}`);
+          console.log(`[Order] ${initialStatus === 'paid' ? 'RE-ORDER/INCREMENTAL' : 'INITIAL'} payment: Marked all members as paid for group ${groupId}`);
 
           // Create ambassador reward if group has ambassador
           if (group.ambassadorId) {
@@ -777,6 +796,31 @@ export const createOrderDirect = async (req, res) => {
   } catch (err) {
     console.error('createOrderDirect error:', err);
     return res.status(400).json({ message: err.message || 'Failed to create order' });
+  }
+};
+
+/**
+ * @desc    Get latest shipping info for a group (for seamless checkout)
+ * @route   GET /api/orders/group/:groupId/latest-shipping
+ * @access  Private (Leader/Admin)
+ */
+export const getLatestGroupShipping = async (req, res) => {
+  try {
+    const { groupId } = req.params;
+    
+    // Find the most recent paid order for this group
+    const order = await Order.findOne({ groupId, paid: true })
+      .sort({ createdAt: -1 })
+      .select('shipping')
+      .lean();
+
+    if (!order) {
+      return res.status(404).json({ message: 'No previous orders found' });
+    }
+
+    res.json(order.shipping);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
   }
 };
 

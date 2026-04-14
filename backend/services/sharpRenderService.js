@@ -17,20 +17,33 @@ import { getLayoutForMemberCount, calculateCellPositions } from '../utils/templa
 import { renderHexVariant, getHexCanvasConfig, getHexCellDimensions } from './hexRenderService.js';
 import fetch from 'node-fetch';
 import { cropBufferToTarget } from '../utils/memberImageCrop.js';
+import { uploadCenterVariantBuffer } from './centerVariantStorage.js';
 
 // Configuration
 const MAX_CONCURRENT_FETCHES = 15;
 const IMAGE_FETCH_TIMEOUT_MS = 30000;
+const VARIANT_STEP_TIMEOUT_MS = 90000;
+const UPLOAD_TIMEOUT_MS = 240000;
 
-// Output image settings - compressed for efficiency
+const withTimeout = async (promise, ms, label) => {
+  let t;
+  const timeout = new Promise((_, reject) => {
+    t = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(t);
+  }
+};
+
+// Output image settings - FULL print resolution.
+// Previous 1200×2025 + JPEG85 caused blurry upscaling in downloads/prints.
 const OUTPUT_CONFIG = {
-  // Reduced canvas size for faster processing and smaller files
-  small: { width: 1200, height: 2025 },  // For smaller templates (12-23 members) - 50% of original
-  large: { width: 1275, height: 2025 },  // For larger templates (33+ members) - 50% of original
-  // JPEG quality for compression (0-100)
-  quality: 85,
-  // Output format
-  format: 'jpeg'
+  // 8.5" × 11" @ 300 DPI
+  small: { width: 2550, height: 3300 },
+  large: { width: 2550, height: 3300 },
+  format: 'png'
 };
 
 /**
@@ -130,7 +143,7 @@ const createPlaceholder = async (width, height, text = '?') => {
             fill="#9ca3af" text-anchor="middle" dominant-baseline="central">${text}</text>
     </svg>
   `;
-  return sharp(Buffer.from(svg)).jpeg({ quality: OUTPUT_CONFIG.quality }).toBuffer();
+  return sharp(Buffer.from(svg)).png().toBuffer();
 };
 
 /**
@@ -147,7 +160,7 @@ const processImage = async (imageBuffer, targetWidth, targetHeight) => {
         fit: 'cover',
         position: 'centre'
       })
-      .jpeg({ quality: OUTPUT_CONFIG.quality })
+      .png()
       .toBuffer();
   } catch (error) {
     console.warn(`[SharpRender] Image processing error: ${error.message}`);
@@ -242,61 +255,36 @@ const renderVariantWithSharp = async (order, variant, imageBuffersMap, canvasCon
     });
   }
 
-  // Composite all images and compress
+  // Composite all images (lossless PNG for print fidelity)
   const outputBuffer = await composite
     .composite(compositeInputs)
-    .jpeg({
-      quality: OUTPUT_CONFIG.quality,
-      mozjpeg: true // Use mozjpeg for better compression
-    })
+    .png({ compressionLevel: 9, adaptiveFiltering: true })
     .toBuffer();
 
   return outputBuffer;
 };
 
 /**
- * Upload compressed image buffer to Cloudinary
+ * Upload rendered variant to S3 (or local uploads fallback).
+ * This avoids base64-in-DB and keeps full print resolution.
  */
-const uploadToCloudinary = async (imageBuffer, folder = 'center-variants') => {
-  const cloudName = process.env.CLOUDINARY_CLOUD_NAME || process.env.VITE_CLOUDINARY_CLOUD_NAME;
-  const preset = process.env.CLOUDINARY_UNSIGNED_PRESET || process.env.VITE_CLOUDINARY_UNSIGNED_PRESET;
-
-  if (!cloudName || !preset) {
-    console.warn('[SharpRender] Cloudinary not configured');
-    return { url: `data:image/jpeg;base64,${imageBuffer.toString('base64')}`, sizeBytes: imageBuffer.length };
-  }
-
-  try {
-    const base64Data = imageBuffer.toString('base64');
-    const dataUrl = `data:image/jpeg;base64,${base64Data}`;
-
-    const formData = new FormData();
-    formData.append('file', dataUrl);
-    formData.append('upload_preset', preset);
-    if (folder) formData.append('folder', folder);
-
-    const response = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
-      method: 'POST',
-      body: formData
-    });
-
-    if (!response.ok) {
-      const text = await response.text();
-      throw new Error(`Cloudinary upload failed: ${response.status} ${text}`);
-    }
-
-    const json = await response.json();
-    return {
-      url: json.secure_url,
-      sizeBytes: json.bytes,
-      width: json.width,
-      height: json.height,
-      format: json.format
-    };
-  } catch (error) {
-    console.error('[SharpRender] Cloudinary upload error:', error.message);
-    return { url: `data:image/jpeg;base64,${imageBuffer.toString('base64')}`, sizeBytes: imageBuffer.length };
-  }
+const uploadRenderedVariant = async ({ orderId, variantId, gridType, imageBuffer }) => {
+  const contentType = 'image/png';
+  const url = await uploadCenterVariantBuffer({
+    orderId,
+    variantId,
+    gridType,
+    buffer: imageBuffer,
+    contentType,
+    ext: 'png',
+  });
+  return {
+    url,
+    sizeBytes: imageBuffer.length,
+    width: OUTPUT_CONFIG.small.width,
+    height: OUTPUT_CONFIG.small.height,
+    format: 'png',
+  };
 };
 
 /**
@@ -500,7 +488,8 @@ const processRenderJob = async (orderId, order, statusId) => {
 
     const results = [];
     const failedVariants = [];
-    const CONCURRENT_RENDERS = 4; // Render variants in parallel batches
+    // Full-res PNG rendering is CPU + memory intensive; keep concurrency low for reliability.
+    const CONCURRENT_RENDERS = 1;
 
     // Process each variant in chunks
     for (let i = 0; i < allVariants.length; i += CONCURRENT_RENDERS) {
@@ -510,8 +499,9 @@ const processRenderJob = async (orderId, order, statusId) => {
         const originalIndex = i + chunkIndex;
         const variantId = variant.id;
         const gridType = variant.gridType;
-        const centerMemberId = variant.centerMember.id || variant.centerMember.memberRollNumber;
+          const centerMemberId = variant.centerMember.id || variant.centerMember.memberRollNumber;
         const centerMemberName = variant.centerMember?.name;
+          const centerMemberPhoto = variant.centerMember?.photo || '';
 
         console.log(`[SharpRender] Rendering ${gridType} variant ${originalIndex + 1}/${allVariants.length}: ${variantId} (center: ${centerMemberName})`);
 
@@ -520,43 +510,58 @@ const processRenderJob = async (orderId, order, statusId) => {
           let imageBuffer;
           if (gridType === 'hexagonal') {
             const hexCanvasConfig = getHexCanvasConfig(order.members.length);
-            imageBuffer = await renderHexVariant(order, variant, hexImageBuffersMap, hexCanvasConfig);
+            imageBuffer = await withTimeout(
+              renderHexVariant(order, variant, hexImageBuffersMap, hexCanvasConfig),
+              VARIANT_STEP_TIMEOUT_MS,
+              `renderHexVariant(${variantId})`
+            );
           } else {
-            imageBuffer = await renderVariantWithSharp(order, variant, imageBuffersMap, squareCanvasConfig);
+            imageBuffer = await withTimeout(
+              renderVariantWithSharp(order, variant, imageBuffersMap, squareCanvasConfig),
+              VARIANT_STEP_TIMEOUT_MS,
+              `renderVariantWithSharp(${variantId})`
+            );
           }
 
-          // Upload to Cloudinary with grid type in folder path
-          const uploadResult = await uploadToCloudinary(imageBuffer, `center-variants/${orderId}/${gridType}`);
+          // NOTE: We still render variants for templates/preview (VariationTemplate),
+          // but Order.centerVariantImages must store the ORIGINAL member photo URL (S3),
+          // never a base64/data URL rendered output.
+          const uploadResult = await withTimeout(
+            uploadRenderedVariant({ orderId, variantId, gridType, imageBuffer }),
+            UPLOAD_TIMEOUT_MS,
+            `uploadRenderedVariant(${variantId})`
+          );
 
           // Save to VariationTemplates collection with gridType
-          await VariationTemplate.create({
+          await withTimeout(VariationTemplate.create({
             orderId,
             variantId,
             gridType,
             centerMemberId,
             centerMemberName,
             imageUrl: uploadResult.url,
-            width: uploadResult.width || (gridType === 'hexagonal' ? 1200 : squareCanvasConfig.width),
-            height: uploadResult.height || (gridType === 'hexagonal' ? 1900 : squareCanvasConfig.height),
+            width: uploadResult.width,
+            height: uploadResult.height,
             sizeBytes: uploadResult.sizeBytes || imageBuffer.length,
-            format: uploadResult.format || 'jpeg',
+            format: uploadResult.format || 'png',
             status: 'completed'
-          });
+          }), VARIANT_STEP_TIMEOUT_MS, `VariationTemplate.create(${variantId})`);
 
           // Update render status
-          await OrderRenderStatus.updateOne(
+          await withTimeout(OrderRenderStatus.updateOne(
             { _id: statusId, "variants.variantId": variantId },
             {
               $set: {
                 "variants.$.status": 'completed',
-                "variants.$.imageUrl": uploadResult.url,
+                // Store member photo URL in status as well (avoid base64 in DB)
+                "variants.$.imageUrl": centerMemberPhoto || uploadResult.url,
                 "variants.$.centerMemberName": centerMemberName
               },
               $inc: { completedVariants: 1 }
             }
-          );
+          ), VARIANT_STEP_TIMEOUT_MS, `OrderRenderStatus.updateOne(${variantId})`);
 
-          results.push({ variantId, imageUrl: uploadResult.url, centerMemberName, gridType });
+          results.push({ variantId, imageUrl: centerMemberPhoto, centerMemberName, gridType });
           console.log(`[SharpRender] Completed ${gridType} variant ${variantId} (${Math.round(imageBuffer.length / 1024)}KB)`);
 
         } catch (variantError) {

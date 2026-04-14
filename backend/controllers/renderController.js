@@ -45,13 +45,18 @@ export const ensureRender = async (req, res) => {
   try {
     let status = await OrderRenderStatus.findOne({ orderId: String(orderId) });
 
+    const isObjectId = /^[0-9a-fA-F]{24}$/.test(String(orderId));
+    const orderQuery = isObjectId
+      ? { $or: [{ clientOrderId: orderId }, { _id: orderId }] }
+      : { clientOrderId: orderId };
+
     // Force re-render: delete existing status, variation templates, and clear order's centerVariantImages
     if (force && status) {
       console.log(`[Render] Force re-render for order ${orderId}`);
       await OrderRenderStatus.deleteOne({ orderId: String(orderId) });
       await VariationTemplate.deleteMany({ orderId: String(orderId) });
       await Order.updateOne(
-        { $or: [{ clientOrderId: orderId }, { _id: orderId }] },
+        orderQuery,
         { $set: { centerVariantImages: [] } }
       );
       status = null;

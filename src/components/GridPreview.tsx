@@ -11,6 +11,12 @@ interface GridPreviewProps {
   memberCount: number;
   members?: Member[];
   size?: 'small' | 'medium' | 'large' | 'xlarge';
+  /**
+   * Override the target pixel size used for generating crop previews and
+   * Cloudinary face-crop URLs. Use a large value for export/print to avoid
+   * upscaling blurry thumbnails.
+   */
+  imageTargetPxOverride?: number;
   activeMember?: Member;
   centerEmptyDefault?: boolean;
   /** Rendered in the center of the grid when provided (e.g. "Waiting for members" + Invite button for hex). */
@@ -110,6 +116,7 @@ export const GridPreview: React.FC<GridPreviewProps> = ({
   memberCount,
   members = [],
   size = 'medium',
+  imageTargetPxOverride,
   activeMember,
   centerEmptyDefault = false,
   emptyCenter,
@@ -130,6 +137,9 @@ export const GridPreview: React.FC<GridPreviewProps> = ({
 
   // Map size to target pixel dimension for Cloudinary transforms
   const targetPx = React.useMemo(() => {
+    if (typeof imageTargetPxOverride === 'number' && Number.isFinite(imageTargetPxOverride) && imageTargetPxOverride > 0) {
+      return Math.round(imageTargetPxOverride);
+    }
     switch (size) {
       case 'small': return 160;
       case 'medium': return 224;
@@ -137,7 +147,7 @@ export const GridPreview: React.FC<GridPreviewProps> = ({
       case 'large':
       default: return 288;
     }
-  }, [size]);
+  }, [size, imageTargetPxOverride]);
 
   // Helper function to generate cloud transform with member's zoom level
   const getCloudTransform = React.useCallback(

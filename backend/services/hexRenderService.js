@@ -25,13 +25,13 @@ const HEXAGON_SVG_DIR = path.resolve(__dirname, '../../src/components/hexagon');
 const MAX_CONCURRENT_FETCHES = 5;
 const IMAGE_FETCH_TIMEOUT_MS = 30000;
 
-// Keep hex output dimensions aligned with square renderer so UI previews
-// and downstream download transforms are consistent.
+// Keep hex output dimensions aligned with square renderer for downloads/print.
+// Previous 1200×2025 + JPEG85 caused blurry upscaling.
 const OUTPUT_CONFIG = {
-    small: { width: 1200, height: 2025 },
-    large: { width: 1275, height: 2025 },
-    quality: 85,
-    format: 'jpeg'
+    // 8.5" × 11" @ 300 DPI
+    small: { width: 2550, height: 3300 },
+    large: { width: 2550, height: 3300 },
+    format: 'png'
 };
 
 // ─── Matrix helpers ──────────────────────────────────────────────────────────
@@ -355,7 +355,7 @@ async function createSlotMask(slot, slotX, slotY, slotW, slotH, scaleX, scaleY, 
 
 /**
  * Render a single hexagonal variant.
- * Returns a JPEG Buffer.
+ * Returns a PNG Buffer.
  */
 export const renderHexVariant = async (order, variant, imageBuffersMap, canvasConfig) => {
     const memberCount = order.members.length;
@@ -468,11 +468,11 @@ export const renderHexVariant = async (order, variant, imageBuffersMap, canvasCo
         }
     }
 
-    // ── Step 3: Flatten composited result to JPEG ─────────────────────────────
+    // ── Step 3: Flatten composited result to PNG (lossless) ──────────────────
     const outputBuffer = await sharp(baseBuffer)
         .composite(compositeInputs)
         .flatten({ background: { r: 255, g: 255, b: 255 } })
-        .jpeg({ quality: OUTPUT_CONFIG.quality, mozjpeg: true })
+        .png({ compressionLevel: 9, adaptiveFiltering: true })
         .toBuffer();
 
     return outputBuffer;

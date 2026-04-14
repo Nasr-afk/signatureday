@@ -30,3 +30,17 @@ export const getLocalUploadUrl = (req, relativePath) => {
   const normalized = String(relativePath).replace(/\\/g, '/');
   return `${req.protocol}://${req.get('host')}/uploads/${normalized}`;
 };
+
+export const getStaticUploadUrl = (relativePath) => {
+  const normalized = String(relativePath).replace(/\\/g, '/').replace(/^\/+/, '');
+  return `/uploads/${normalized}`;
+};
+
+export const buildLocalCenterVariantPath = ({ orderId, variantId, ext = 'png', gridType }) => {
+  const safeOrderId = sanitizeSegment(orderId) || 'order';
+  const safeVariantId = sanitizeSegment(variantId) || 'variant';
+  const safeGrid = gridType ? sanitizeSegment(gridType) : '';
+  const folder = safeGrid ? path.join('center-variants', safeOrderId, safeGrid) : path.join('center-variants', safeOrderId);
+  const safeExt = String(ext || 'png').replace(/^\./, '');
+  return path.join(folder, `${safeVariantId}.${safeExt}`);
+};

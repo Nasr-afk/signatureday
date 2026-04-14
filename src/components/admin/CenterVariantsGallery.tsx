@@ -10,6 +10,7 @@ import { prefetchSquareGridTemplate } from '@/components/GridPreview';
 import { SquareVariantLivePreview } from './SquareVariantLivePreview';
 import { renderSquareVariantPreviewToDataUrl } from './renderSquareVariantPreview';
 import { toast } from 'sonner';
+import { LocalStorageService } from '@/lib/localStorage';
 
 const PLACEHOLDER_IMAGE_URL =
   'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
@@ -110,10 +111,19 @@ export const CenterVariantsGallery: React.FC<CenterVariantsGalleryProps> = ({
     const variant = variants.find(v => v.id === variantId);
     if (!variant) return;
 
-    const useLiveSquareDownload = Boolean(order && order.gridTemplate === 'square' && order.members.length <= 23);
+    // Prefer server-rendered image URLs when available (highest quality).
+    // The live html2canvas export is a screenshot and can degrade quality.
+    const serverUrl = renderedImages[variantId];
+    const canUseBackendDownload = Boolean(order?.id && typeof serverUrl === 'string' && (serverUrl.startsWith('http') || serverUrl.startsWith('/uploads/')));
+    const useLiveSquareDownload = Boolean(
+      order &&
+      order.gridTemplate === 'square' &&
+      order.members.length <= 23 &&
+      !(typeof serverUrl === 'string' && serverUrl.startsWith('http'))
+    );
     const imageData = useLiveSquareDownload && order
       ? await renderSquareVariantPreviewToDataUrl(order, variant)
-      : renderedImages[variantId];
+      : serverUrl;
 
     if (!imageData) {
       toast.error('Image not ready for download');
@@ -124,30 +134,60 @@ export const CenterVariantsGallery: React.FC<CenterVariantsGalleryProps> = ({
 
     let downloadUrl = imageData;
 
-    // Normalize via Cloudinary helper (adds f_auto,q_auto safely)
-    const safeUrl = cloudinarySafeUrl(imageData) || imageData;
+    // For server-rendered S3 (or local uploads) assets, download via backend to avoid browser CORS.
+    if (canUseBackendDownload && order?.id) {
+      downloadUrl = `/api/orders/${encodeURIComponent(order.id)}/center-variants/${encodeURIComponent(variantId)}/download`;
+    } else {
+      // Legacy Cloudinary helper (kept for backward compatibility)
+      const safeUrl = cloudinarySafeUrl(imageData) || imageData;
 
-    if (safeUrl.includes('cloudinary.com')) {
-      const marker = safeUrl.includes('/image/upload/')
-        ? '/image/upload/'
-        : safeUrl.includes('/upload/')
-          ? '/upload/'
-          : null;
+      if (safeUrl.includes('cloudinary.com')) {
+        const marker = safeUrl.includes('/image/upload/')
+          ? '/image/upload/'
+          : safeUrl.includes('/upload/')
+            ? '/upload/'
+            : null;
 
-      if (marker) {
-        downloadUrl = safeUrl.replace(
-          marker,
-          `${marker}f_png,w_2550,h_3450,c_pad,b_white/`
-        );
+        if (marker) {
+          downloadUrl = safeUrl.replace(
+            marker,
+            `${marker}f_png,w_2550,h_3450,c_pad,b_white/`
+          );
+        } else {
+          downloadUrl = safeUrl;
+        }
       } else {
         downloadUrl = safeUrl;
       }
-    } else {
-      downloadUrl = safeUrl;
     }
 
     toast.info('Preparing high-res download...');
     try {
+      if (canUseBackendDownload) {
+        const token = LocalStorageService.loadAuthToken();
+        if (!token) throw new Error('Missing auth token');
+
+        const { addDpiToPng } = await import('@/utils/pngDpi');
+        const resp = await fetch(downloadUrl, {
+          headers: { Authorization: `Bearer ${token}` },
+          credentials: 'include',
+        });
+        if (!resp.ok) throw new Error(`HTTP error! status: ${resp.status}`);
+        const blob = await resp.blob();
+        const finalBlob = await addDpiToPng(blob, 300, variant.centerMember.name);
+        const objectUrl = URL.createObjectURL(finalBlob);
+
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = `${baseFilename}.png`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+        toast.success('Variant downloaded successfully');
+        return;
+      }
+
       const { addDpiToPng } = await import('@/utils/pngDpi');
       const response = await fetch(downloadUrl);
       const blob = await response.blob();

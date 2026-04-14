@@ -46,6 +46,8 @@ export async function renderSquareVariantPreviewToDataUrl(
             order={order}
             variant={variant}
             size="large"
+            // Export/print: request high-res photos (avoid upscaling 288px thumbs).
+            imageTargetPxOverride={1400}
             mirrorFooterName
           />
         </div>

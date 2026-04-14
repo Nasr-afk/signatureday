@@ -25,6 +25,8 @@ interface SquareVariantLivePreviewProps {
   order: Order;
   variant: GridVariant;
   size?: 'small' | 'medium' | 'large' | 'xlarge';
+  /** Override member image target px for export/print (prevents blurry upscaling). */
+  imageTargetPxOverride?: number;
   /** If true, mirror the name horizontally (jersey back print style). Admin previews use false for readable text. */
   mirrorFooterName?: boolean;
 }
@@ -33,6 +35,7 @@ export const SquareVariantLivePreview: React.FC<SquareVariantLivePreviewProps> =
   order,
   variant,
   size = 'medium',
+  imageTargetPxOverride,
   mirrorFooterName = false,
 }) => {
   const footerLabel = useMemo(() => {
@@ -104,6 +107,7 @@ export const SquareVariantLivePreview: React.FC<SquareVariantLivePreviewProps> =
           members={squareGridMembers}
           activeMember={centerAsMember}
           size={size}
+          imageTargetPxOverride={imageTargetPxOverride}
         />
         <div className="pointer-events-none absolute bottom-[2%] right-[2%] flex flex-col items-end">
           {footerLabel ? (

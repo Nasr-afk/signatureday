@@ -10,6 +10,7 @@ import {
   deleteOrder,
   getCenterVariants,
   patchCenterVariants,
+  downloadCenterVariant,
   // ensureRender,
 } from '../controllers/orderController.js';
 
@@ -27,6 +28,7 @@ router.get('/export', protect, isAdmin, exportOrdersCsv);
 // router.post('/:id/ensure-render', protect, isAdmin, ensureRender);
 router.get('/:id/center-variants', protect, isAdmin, getCenterVariants);
 router.patch('/:id/center-variants', protect, isAdmin, patchCenterVariants);
+router.get('/:id/center-variants/:variantId/download', protect, isAdmin, downloadCenterVariant);
 router.get('/:id', protect, isAdmin, getOrderById);
 router.put('/:id', protect, isAdmin, updateOrder);
 router.delete('/:id', protect, isAdmin, deleteOrder);

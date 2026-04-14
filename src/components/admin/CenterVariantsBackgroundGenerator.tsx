@@ -3,7 +3,6 @@ import { Order } from '@/types/admin';
 import { generateGridVariants, GridVariant, getTemplateLayout } from '@/utils/gridVariantGenerator';
 import { VariantRenderer } from './VariantRenderer';
 import { canGenerateVariants } from '@/utils/gridCenterUtils';
-import { dataURLToFile, uploadToCloudinary } from '@/lib/cloudinary';
 import { ordersApi } from '@/lib/api';
 
 interface CenterVariantsBackgroundGeneratorProps {
@@ -23,7 +22,6 @@ export const CenterVariantsBackgroundGenerator: React.FC<CenterVariantsBackgroun
 }) => {
   const [variants, setVariants] = useState<GridVariant[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
-  const uploadedRef = useRef<Record<string, string>>({});
   const startedRef = useRef(false);
 
   const { canGenerate } = canGenerateVariants(order);
@@ -65,30 +63,18 @@ export const CenterVariantsBackgroundGenerator: React.FC<CenterVariantsBackgroun
       return;
     }
 
-    try {
-      const variant = variants.find(v => v.id === variantId);
-      const filename = `variant-${(variant?.centerMember?.name || variantId).replace(/\s+/g, '-')}.png`;
-      const file = dataURLToFile(dataUrl, filename);
-      const result = await uploadToCloudinary(file, `center-variants/${order.id}`);
-      uploadedRef.current[variantId] = result.secure_url;
-    } catch (err) {
-      console.error('[BackgroundGenerator] Upload failed for', variantId, err);
-    }
-
     setCurrentIndex(prev => {
       const next = prev + 1;
       if (next >= variants.length) {
-        const toSave = uploadedRef.current;
-        if (Object.keys(toSave).length > 0) {
-          ordersApi.patchCenterVariants(order.id, {
-            variants: variants.map(v => ({ id: v.id, centerMember: v.centerMember })),
-            renderedImages: toSave
-          }).then(() => {
-            onComplete();
-          }).catch(err => {
-            console.error('[BackgroundGenerator] PATCH failed:', err);
-          });
-        }
+        // STORAGE: always persist the original member photo URL (S3), never a canvas/base64 re-encode.
+        ordersApi.patchCenterVariants(order.id, {
+          variants: variants.map(v => ({ id: v.id, centerMember: v.centerMember })),
+          renderedImages: {}
+        }).then(() => {
+          onComplete();
+        }).catch(err => {
+          console.error('[BackgroundGenerator] PATCH failed:', err);
+        });
         startedRef.current = false;
       }
       return next;

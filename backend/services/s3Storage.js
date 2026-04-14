@@ -53,6 +53,14 @@ export const buildMemberPhotoKey = ({ groupId, originalName }) => {
   return `groups/${safeGroupId}/members/${timestamp}-${random}.${ext}`;
 };
 
+export const buildCenterVariantKey = ({ orderId, variantId, ext = 'png', gridType }) => {
+  const safeOrderId = sanitizeSegment(orderId) || 'order';
+  const safeVariantId = sanitizeSegment(variantId) || 'variant';
+  const safeGrid = gridType ? sanitizeSegment(gridType) : '';
+  const folder = safeGrid ? `center-variants/${safeOrderId}/${safeGrid}` : `center-variants/${safeOrderId}`;
+  return `${folder}/${safeVariantId}.${String(ext || 'png').replace(/^\./, '')}`;
+};
+
 export const getPublicS3Url = (key) => {
   const { bucket, region } = getS3Config();
   const encodedKey = String(key)

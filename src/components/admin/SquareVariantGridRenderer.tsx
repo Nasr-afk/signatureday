@@ -63,6 +63,8 @@ export const SquareVariantGridRenderer: React.FC<SquareVariantGridRendererProps>
           order={order}
           variant={variant}
           size="large"
+          // Render pipeline (html2canvas) should use high-res sources too.
+          imageTargetPxOverride={1400}
         />
       </div>
     </div>

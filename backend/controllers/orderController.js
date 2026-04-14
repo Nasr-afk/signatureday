@@ -7,6 +7,7 @@ import Group from '../models/groupModel.js';
 import { sendMail } from '../utils/email.js';
 import path from 'path';
 import fs from 'fs';
+import fetch from 'node-fetch';
 import { sendPaymentConfirmationEmail } from './paymentController.js';
 
 export const createOrder = async (req, res) => {
@@ -447,16 +448,51 @@ export const patchCenterVariants = async (req, res) => {
 
     let centerVariantImages = body.centerVariantImages;
     if (!centerVariantImages && body.variants && body.renderedImages) {
-      const renderedImages = body.renderedImages;
+      // IMPORTANT: For storage we NEVER persist data URLs (lossy + bloats DB).
+      // Instead, store the original member photo URL (already uploaded to S3).
       centerVariantImages = (body.variants || []).map((v) => ({
         variantId: v.id,
-        imageUrl: renderedImages[v.id] || '',
+        imageUrl: v.centerMember?.photo || '',
         centerMemberName: v.centerMember?.name,
       })).filter((item) => item.imageUrl);
     }
     if (!Array.isArray(centerVariantImages)) {
       return res.status(400).json({ message: 'Invalid payload: centerVariantImages or variants+renderedImages required' });
     }
+
+    // Final safety net: if any client sends a data URL, replace it with the member's original photo URL when possible.
+    // This ensures centerVariantImages[].imageUrl is always an https URL (S3/Cloudinary/etc), never "data:image/...".
+    const memberPhotoById = new Map(
+      (order.members || [])
+        .filter((m) => m && (m.id || m.memberRollNumber) && m.photo)
+        .flatMap((m) => {
+          const out = [];
+          if (m.id) out.push([String(m.id), m.photo]);
+          if (m.memberRollNumber) out.push([String(m.memberRollNumber), m.photo]);
+          return out;
+        })
+    );
+
+    centerVariantImages = centerVariantImages
+      .map((item) => {
+        const imageUrl = String(item?.imageUrl || '');
+        if (imageUrl.startsWith('data:image/')) {
+          const variantId = String(item?.variantId || '');
+          // variant ids are like:
+          // - variant-<memberId>
+          // - square-variant-<memberId>
+          // - hexagonal-variant-<memberId>
+          const memberIdGuess =
+            variantId.replace(/^(?:square|hexagonal)-variant-/, '').replace(/^variant-/, '') || variantId;
+          const fallbackPhoto = memberPhotoById.get(memberIdGuess);
+          return {
+            ...item,
+            imageUrl: fallbackPhoto || '',
+          };
+        }
+        return item;
+      })
+      .filter((item) => item?.imageUrl && !String(item.imageUrl).startsWith('data:image/'));
 
     const updated = await Order.findOneAndUpdate(
       query,
@@ -472,6 +508,59 @@ export const patchCenterVariants = async (req, res) => {
   } catch (err) {
     console.error('patchCenterVariants error:', err);
     return res.status(400).json({ message: err.message || 'Failed to update center variants' });
+  }
+};
+
+export const downloadCenterVariant = async (req, res) => {
+  try {
+    const { id, variantId } = req.params;
+    const isValidObjectId = /^[0-9a-fA-F]{24}$/.test(id);
+    const query = isValidObjectId ? { $or: [{ clientOrderId: id }, { _id: id }] } : { clientOrderId: id };
+
+    const order = await Order.findOne(query).lean();
+    if (!order) return res.status(404).json({ message: 'Order not found' });
+
+    const orderId = order.clientOrderId || String(order._id);
+    const t = await VariationTemplate.findOne({ orderId, variantId, status: 'completed' }).lean();
+    if (!t || !t.imageUrl) return res.status(404).json({ message: 'Variant image not found' });
+
+    const filenameBase = String(t.centerMemberName || variantId || 'variant')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, '-')
+      .replace(/[^a-z0-9_-]+/g, '');
+    const filename = `grid-variant-${filenameBase || 'variant'}.png`;
+
+    // Local uploads fallback (same process as centerVariantStorage)
+    if (String(t.imageUrl).startsWith('/uploads/')) {
+      const rel = String(t.imageUrl).replace(/^\/uploads\//, '');
+      const full = path.join(process.cwd(), 'uploads', rel);
+      if (!fs.existsSync(full)) return res.status(404).json({ message: 'File not found' });
+      res.setHeader('Content-Type', 'image/png');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      return fs.createReadStream(full).pipe(res);
+    }
+
+    // Remote URL (S3). Fetch server-side to avoid browser CORS issues.
+    const upstream = await fetch(String(t.imageUrl));
+    if (!upstream.ok) {
+      return res.status(502).json({ message: `Upstream fetch failed: ${upstream.status}` });
+    }
+
+    const contentType = upstream.headers.get('content-type') || 'image/png';
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+
+    if (upstream.body) {
+      upstream.body.pipe(res);
+      return;
+    }
+
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    return res.status(200).send(buf);
+  } catch (err) {
+    console.error('downloadCenterVariant error:', err);
+    return res.status(500).json({ message: err.message || 'Failed to download variant' });
   }
 };
 

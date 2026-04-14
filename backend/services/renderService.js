@@ -329,8 +329,11 @@ const processRenderJob = async (orderId, order, statusId) => {
                 // Render with retry
                 const dataUrl = await renderVariantWithRetry(page, orderId, variantId);
 
-                // Upload to Cloudinary
-                const imageUrl = await uploadToCloudinary(dataUrl, `center-variants/${orderId}`);
+                // For Order.centerVariantImages we must store ORIGINAL member photo URL (S3),
+                // not the rendered dataUrl. Keep rendering output for optional uploads/status only.
+                const centerMemberPhoto = variant.centerMember?.photo || '';
+                // Upload to Cloudinary (optional; used by render status / previews)
+                const uploadedUrl = await uploadToCloudinary(dataUrl, `center-variants/${orderId}`);
 
                 // Update variant status
                 const centerMemberName = variant.centerMember?.name;
@@ -339,14 +342,14 @@ const processRenderJob = async (orderId, order, statusId) => {
                     {
                         $set: {
                             "variants.$.status": 'completed',
-                            "variants.$.imageUrl": imageUrl,
+                            "variants.$.imageUrl": centerMemberPhoto || uploadedUrl,
                             "variants.$.centerMemberName": centerMemberName
                         },
                         $inc: { completedVariants: 1 }
                     }
                 );
 
-                results.push({ variantId, imageUrl, centerMemberName });
+                results.push({ variantId, imageUrl: centerMemberPhoto, centerMemberName });
                 console.log(`[Render] Completed variant ${variantId}`);
 
             } catch (variantError) {

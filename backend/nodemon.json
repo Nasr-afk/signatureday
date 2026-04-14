@@ -1,0 +1,9 @@
+{
+  "watch": ["."],
+  "ext": "js,mjs,cjs,json",
+  "ignore": [
+    "uploads/**",
+    "debug-screenshots/**"
+  ]
+}
+

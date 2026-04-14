@@ -11,9 +11,9 @@ import { SquareVariantGridRenderer } from './SquareVariantGridRenderer';
 import { CenterVariantsGallery } from './CenterVariantsGallery';
 import { renderSquareVariantPreviewToDataUrl } from './renderSquareVariantPreview';
 import { toast } from 'sonner';
-import { dataURLToFile, uploadToCloudinary } from '@/lib/cloudinary';
 import { ordersApi } from '@/lib/api';
 import { Grid, Hexagon, CheckCircle2, AlertCircle } from 'lucide-react';
+import { LocalStorageService } from '@/lib/localStorage';
 
 interface CenterVariantsModalProps {
   open: boolean;
@@ -269,14 +269,14 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
     if (order.paid) {
       try {
         const variant = variants.find(v => v.id === variantId);
-        const filename = `variant-${(variant?.centerMember?.name || variantId).replace(/\s+/g, '-')}.png`;
-        const file = dataURLToFile(dataUrl, filename);
-        const result = await uploadToCloudinary(file, `center-variants/${order.id}`);
-        imageUrl = result.secure_url;
-        uploadedImagesRef.current[variantId] = imageUrl;
+        // Keep an optional preview URL (data URL) for UI, but NEVER persist it to DB.
+        // For storage we will save variant.centerMember.photo (S3 URL) instead.
+        imageUrl = dataUrl;
+        if (variant?.centerMember?.photo) {
+          uploadedImagesRef.current[variantId] = variant.centerMember.photo;
+        }
       } catch (err) {
-        console.error('Cloudinary upload failed for', variantId, err);
-        toast.error(`Failed to upload variant ${variantId}`);
+        console.error('Failed to prepare storage URL for', variantId, err);
       }
     }
 
@@ -400,10 +400,16 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
       }
 
       // Determine image source
-      const useLiveSquareDownload = effectiveGridType === 'square' && order.members.length <= 23;
+      const serverUrl = renderedImages[variantId];
+      const canUseBackendDownload = Boolean(order?.id && typeof serverUrl === 'string' && (serverUrl.startsWith('http') || serverUrl.startsWith('/uploads/')));
+      const useLiveSquareDownload = Boolean(
+        effectiveGridType === 'square' &&
+        order.members.length <= 23 &&
+        !(typeof serverUrl === 'string' && serverUrl.startsWith('http'))
+      );
       let imageData = useLiveSquareDownload
         ? await renderSquareVariantPreviewToDataUrl(order, variant)
-        : renderedImages[variantId];
+        : serverUrl;
 
       if (!imageData) {
         console.error('No image data for variant', variantId);
@@ -413,6 +419,11 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
 
       const baseFilename = `grid-variant-${variant.centerMember.name.replace(/\s+/g, '-').toLowerCase()}`;
       let downloadUrl = imageData;
+
+      // Prefer backend download for server-rendered S3 assets to avoid browser CORS.
+      if (canUseBackendDownload && order?.id) {
+        downloadUrl = `/api/orders/${encodeURIComponent(order.id)}/center-variants/${encodeURIComponent(variantId)}/download`;
+      }
 
       // Handle Cloudinary high-res transformations
       if (imageData.includes('cloudinary.com')) {
@@ -432,24 +443,51 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
 
       try {
         setDownloadStatuses(prev => ({ ...prev, [variantId]: 'downloading' }));
-        const { addDpiToPng } = await import('@/utils/pngDpi');
-        const response = await fetch(downloadUrl);
-        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-        const blob = await response.blob();
-        
-        // Add 300 DPI metadata
-        const finalBlob = await addDpiToPng(blob, 300, variant.centerMember.name);
-        const objectUrl = URL.createObjectURL(finalBlob);
+        if (canUseBackendDownload) {
+          const token = LocalStorageService.loadAuthToken();
+          if (!token) throw new Error('Missing auth token');
 
-        const link = document.createElement('a');
-        link.href = objectUrl;
-        link.download = `${baseFilename}.png`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+          const { addDpiToPng } = await import('@/utils/pngDpi');
+          const resp = await fetch(downloadUrl, {
+            headers: { Authorization: `Bearer ${token}` },
+            credentials: 'include',
+          });
+          if (!resp.ok) throw new Error(`HTTP error! status: ${resp.status}`);
+          const blob = await resp.blob();
+          
+          // Add 300 DPI metadata
+          const finalBlob = await addDpiToPng(blob, 300, variant.centerMember.name);
+          const objectUrl = URL.createObjectURL(finalBlob);
 
-        setDownloadStatuses(prev => ({ ...prev, [variantId]: 'success' }));
-        setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+          const link = document.createElement('a');
+          link.href = objectUrl;
+          link.download = `${baseFilename}.png`;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+
+          setDownloadStatuses(prev => ({ ...prev, [variantId]: 'success' }));
+          setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+        } else {
+          const { addDpiToPng } = await import('@/utils/pngDpi');
+          const response = await fetch(downloadUrl);
+          if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+          const blob = await response.blob();
+          
+          // Add 300 DPI metadata
+          const finalBlob = await addDpiToPng(blob, 300, variant.centerMember.name);
+          const objectUrl = URL.createObjectURL(finalBlob);
+
+          const link = document.createElement('a');
+          link.href = objectUrl;
+          link.download = `${baseFilename}.png`;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+
+          setDownloadStatuses(prev => ({ ...prev, [variantId]: 'success' }));
+          setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+        }
       } catch (err) {
         console.error(err);
         setDownloadStatuses(prev => ({ ...prev, [variantId]: 'error' }));

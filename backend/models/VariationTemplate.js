@@ -25,7 +25,9 @@ const variationTemplateSchema = new mongoose.Schema({
   },
   imageUrl: {
     type: String,
-    required: true
+    required: function () {
+      return this.status === 'completed';
+    }
   },
   // Store image metadata
   width: {

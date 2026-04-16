@@ -371,3 +371,264 @@ export const drawRollCardToCanvas = (
     ctx.restore();
   }
 };
+
+/** Public URL for SVCE-style institution logo (Vite `public/back-prints`). */
+export const SVCE_BACK_LOGO_URL = '/back-prints/svce-order-logo.png';
+
+function parseSvcePassYearLine(order: Order): string {
+  const desc = (order.description || '').trim();
+  const passM = desc.match(/\[pass:([^\]]+)\]/i);
+  if (passM?.[1]?.trim()) return passM[1].trim();
+  const yearsM = desc.match(/\[years:([^\]]+)\]/i);
+  if (yearsM?.[1]?.trim()) return yearsM[1].trim();
+
+  const bulletParts = desc.split('•').map((x) => x.trim()).filter(Boolean);
+  if (bulletParts.length >= 2) {
+    const last = bulletParts[bulletParts.length - 1];
+    if (/^\d{4}-\d{4}$/.test(last)) return last;
+    if (/^\d{4}$/.test(last)) {
+      const n = parseInt(last, 10);
+      if (!Number.isNaN(n)) return `${n - 4}-${n}`;
+    }
+    if (last.length > 0) return last;
+  }
+
+  const yop = order.yearOfPassing?.trim();
+  if (yop) {
+    if (/^\d{4}-\d{4}$/.test(yop)) return yop;
+    if (/^\d{4}$/.test(yop)) {
+      const n = parseInt(yop, 10);
+      if (!Number.isNaN(n)) return `${n - 4}-${n}`;
+    }
+    return yop;
+  }
+
+  return '2022-2026';
+}
+
+/**
+ * Kuppam / institution back print (physical shirt layout): centered stack — roll, group (red), years (black),
+ * then one centered row (logo + college name + tagline). Matches reference: roll → group → batch → branding.
+ * Enabled for `ORD-1776254845027`, or `[back:svce]` / `[template:svce]` in description.
+ * Tags: `[section:…]`, `[years:…]` / `[pass:…]`, plus `groupName` / `yearOfPassing` from API.
+ */
+export function resolveSvceBackPrint(order: Order): {
+  useSvce: boolean;
+  groupLabel: string;
+  passYearLine: string;
+} {
+  const desc = (order.description || '').trim();
+  const id = order.id || '';
+  const useSvce =
+    id.includes('1776254845027') ||
+    /\[back:svce\]/i.test(desc) ||
+    /\[template:svce\]/i.test(desc);
+
+  if (!useSvce) {
+    return { useSvce: false, groupLabel: '', passYearLine: '' };
+  }
+
+  const sectionM = desc.match(/\[section:([^\]]+)\]/i);
+  const taggedGroup = (sectionM?.[1] || '').trim();
+  const fromGroup = sanitizeBackPrintBatchLabel(order.groupName);
+  const groupLabel =
+    taggedGroup ||
+    (fromGroup.length > 0 && fromGroup.length <= 32 ? fromGroup : '') ||
+    'ECE-A';
+  const passYearLine = parseSvcePassYearLine(order);
+
+  return { useSvce: true, groupLabel, passYearLine };
+}
+
+function loadBackPrintImage(src: string): Promise<HTMLImageElement | null> {
+  if (typeof Image === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+function drawImageCircular(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  x: number,
+  y: number,
+  diameter: number
+): void {
+  if (diameter <= 0) return;
+  const r = diameter / 2;
+  const cx = x + r;
+  const cy = y + r;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.closePath();
+  ctx.clip();
+  ctx.drawImage(img, x, y, diameter, diameter);
+  ctx.restore();
+}
+
+export async function drawSvceBackPrintToCanvas(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  member: any,
+  opts: { groupLabel: string; passYearLine: string },
+  CANVAS_DPI: number = 300
+): Promise<void> {
+  const s = CANVAS_DPI / 96;
+  const marginH = Math.round(48 * s);
+  const fullW = w - 2 * marginH;
+  const cx = marginH + fullW / 2;
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = '#000000';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(0, 0, w, h);
+
+  const rollInk = '#1a1a1a';
+  const rollUpper = String(member.memberRollNumber || 'ROLL')
+    .replace(/\s+/g, '')
+    .trim()
+    .toUpperCase() || 'ROLL';
+
+  const title = 'KEC KUPPAM';
+  const tagline = 'Kuppam Educational Society';
+  const groupFont = Math.round(64 * s);
+  const passFont = Math.round(56 * s);
+  let titleFont = Math.round(48 * s);
+  const tagFont = Math.round(22 * s);
+  const logoDiam = Math.round(110 * s);
+  // Tight, jersey-like stacking (minimize empty space).
+  const gapAfterRoll = Math.round(6 * s);
+  const gapMid = Math.round(4 * s);
+  const gapBeforeBrand = Math.round(6 * s);
+  const gapLogoText = Math.round(20 * s);
+  // SIZE is placed near top-right, so no bottom reserve needed.
+  const sizeReserve = Math.round(12 * s);
+  const rollTop = Math.round(56 * s);
+
+  const maxBrandTextW = fullW - logoDiam - gapLogoText - Math.round(20 * s);
+  const minTitleFont = Math.round(26 * s);
+  ctx.font = `700 ${titleFont}px ${ROLL_CARD_FONT_FAMILY}`;
+  while (titleFont > minTitleFont && ctx.measureText(title).width > maxBrandTextW) {
+    titleFont = Math.max(minTitleFont, Math.floor(titleFont * 0.94));
+    ctx.font = `700 ${titleFont}px ${ROLL_CARD_FONT_FAMILY}`;
+  }
+  const wTitle = ctx.measureText(title).width;
+  ctx.font = `600 ${tagFont}px ${ROLL_CARD_FONT_FAMILY}`;
+  const wTag = ctx.measureText(tagline).width;
+  const brandTextW = Math.max(wTitle, wTag);
+  const brandTextH = titleFont * 1.1 + tagFont * 1.15;
+  const brandRowH = Math.max(logoDiam, brandTextH);
+
+  const groupBlockH = groupFont * 1.06;
+  const passBlockH = passFont * 1.06;
+  const bottomStack =
+    gapAfterRoll +
+    groupBlockH +
+    gapMid +
+    passBlockH +
+    gapBeforeBrand +
+    brandRowH +
+    Math.round(20 * s);
+
+  const contentBottom = h - sizeReserve;
+  /** Shorter roll: keep bold but reduce vertical fill + cap. */
+  const svceRollVerticalFill = ROLL_NUMBER_VERTICAL_FILL * 0.46;
+  const svceRollSyMax = ROLL_NUMBER_SY_MAX * 0.70;
+  const rollMaxH = Math.max(
+    Math.round(220 * s),
+    Math.min(Math.round(520 * s), contentBottom - rollTop - bottomStack)
+  );
+
+  /** Wider than generic jersey roll: higher `sx` cap + boost so digits read more expanded horizontally. */
+  const svceRollSxCap = 1.58;
+  const svceRollSxBoost = 1.14;
+
+  // Smaller base font so roll block is proportionate to group & batch lines.
+  let rollFont = Math.round(172 * s);
+  const minRoll = Math.round(56 * s);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  while (rollFont > minRoll) {
+    ctx.font = `700 ${rollFont}px ${ROLL_CARD_FONT_FAMILY}`;
+    if (ctx.measureText(rollUpper).width * svceRollSxCap <= fullW - Math.round(24 * s)) {
+      break;
+    }
+    rollFont = Math.max(minRoll, Math.floor(rollFont * 0.9));
+  }
+
+  const blockH = rollFont * 1.05;
+  const sy = Math.min(
+    svceRollSyMax,
+    (rollMaxH / Math.max(blockH, 1)) * svceRollVerticalFill
+  );
+  let sx = computeRollHorizontalScale(sy);
+  sx = Math.min(svceRollSxCap, sx * svceRollSxBoost);
+  const scaledH = blockH * sy;
+  const rollDrawY = rollTop;
+
+  ctx.save();
+  ctx.translate(cx, rollDrawY);
+  ctx.scale(sx, sy);
+  ctx.fillStyle = rollInk;
+  ctx.font = `700 ${rollFont}px ${ROLL_CARD_FONT_FAMILY}`;
+  ctx.fillText(rollUpper, 0, 0);
+  ctx.restore();
+
+  let y = rollTop + scaledH + gapAfterRoll;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+
+  ctx.fillStyle = '#c41212';
+  ctx.font = `700 ${groupFont}px ${ROLL_CARD_FONT_FAMILY}`;
+  ctx.fillText(opts.groupLabel.toUpperCase(), cx, y);
+  y += groupBlockH + gapMid;
+
+  ctx.fillStyle = rollInk;
+  ctx.font = `700 ${passFont}px ${ROLL_CARD_FONT_FAMILY}`;
+  ctx.fillText(opts.passYearLine, cx, y);
+  y += passBlockH + gapBeforeBrand;
+
+  const img = await loadBackPrintImage(SVCE_BACK_LOGO_URL);
+  const rowW = logoDiam + gapLogoText + brandTextW;
+  const rowLeft = cx - rowW / 2;
+  const brandTop = y;
+
+  const logoY = brandTop + (brandRowH - logoDiam) / 2;
+  if (img && logoDiam > 0) {
+    drawImageCircular(ctx, img, rowLeft, logoY, logoDiam);
+  }
+
+  const textX = rowLeft + logoDiam + gapLogoText;
+  let ty = brandTop + (brandRowH - brandTextH) / 2;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = '#1e3a8f';
+  ctx.font = `700 ${titleFont}px ${ROLL_CARD_FONT_FAMILY}`;
+  ctx.fillText(title, textX, ty);
+  ty += titleFont * 1.14;
+  ctx.font = `600 ${tagFont}px ${ROLL_CARD_FONT_FAMILY}`;
+  ctx.fillText(tagline, textX, ty);
+
+  const size = member?.size as string | undefined;
+  if (size) {
+    ctx.save();
+    ctx.fillStyle = '#000000';
+    // Keep SIZE tiny and out of the roll number area.
+    ctx.font = `700 ${Math.round(26 * s)}px ${ROLL_CARD_FONT_FAMILY}`;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'top';
+    ctx.fillText(
+      `SIZE: ${String(size).toUpperCase()}`,
+      w - Math.round(56 * s),
+      Math.round(28 * s)
+    );
+    ctx.restore();
+  }
+}

@@ -277,7 +277,7 @@ export const getAdminStats = async (req, res) => {
       (a, b) => (b.rewardsPaid || 0) - (a.rewardsPaid || 0)
     );
 
-    return res.json({
+    const payload = {
       stats: {
         totalOrders,
         totalRevenue,
@@ -297,9 +297,20 @@ export const getAdminStats = async (req, res) => {
       recentOrders,
       topDesigns,
       collegeStats,
-    });
+    };
+
+    // Avoid crashing the server on BigInt serialization (JSON.stringify throws on BigInt).
+    // Stringify before headers are written so we can return a clean 500 on failure.
+    try {
+      const body = JSON.stringify(payload, (_k, v) => (typeof v === 'bigint' ? v.toString() : v));
+      return res.type('json').send(body);
+    } catch (serr) {
+      console.error('getAdminStats serialization error:', serr);
+      return res.status(500).json({ message: 'Failed to serialize admin stats response' });
+    }
   } catch (err) {
     console.error('getAdminStats error:', err);
+    if (res.headersSent) return;
     return res.status(500).json({ message: 'Failed to fetch admin stats' });
   }
 };

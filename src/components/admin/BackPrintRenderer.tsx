@@ -1,6 +1,12 @@
 import React, { useEffect, useRef } from 'react';
 import { Order } from '@/types/admin';
-import { generateRollCardElements, drawRollCardToCanvas, ensureRollCardFontsLoaded } from '@/utils/rollCardRenderer';
+import {
+  generateRollCardElements,
+  drawRollCardToCanvas,
+  drawSvceBackPrintToCanvas,
+  ensureRollCardFontsLoaded,
+  resolveSvceBackPrint,
+} from '@/utils/rollCardRenderer';
 import { addDpiToPng } from '@/utils/pngDpi';
 
 interface BackPrintRendererProps {
@@ -33,16 +39,20 @@ export const BackPrintRenderer: React.FC<BackPrintRendererProps> = ({
 
       try {
         await ensureRollCardFontsLoaded();
-        // Generate elements using shared logic
-        const elements = generateRollCardElements(
-          order, 
-          member, 
-          { width, height }, 
-          CANVAS_DPI
-        );
-
-        // Draw to canvas using shared logic
-        drawRollCardToCanvas(ctx, width, height, elements, member.size);
+        const svce = resolveSvceBackPrint(order);
+        if (svce.useSvce) {
+          await drawSvceBackPrintToCanvas(
+            ctx,
+            width,
+            height,
+            member,
+            { groupLabel: svce.groupLabel, passYearLine: svce.passYearLine },
+            CANVAS_DPI
+          );
+        } else {
+          const elements = generateRollCardElements(order, member, { width, height }, CANVAS_DPI);
+          drawRollCardToCanvas(ctx, width, height, elements, member.size);
+        }
 
         // Export as Blob, add DPI metadata, then convert to Data URL
         canvas.toBlob(async (blob) => {

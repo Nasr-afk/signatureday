@@ -357,6 +357,18 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
       setOrder(existing);
       setDescription(existing.description || '');
       setLoading(false);
+
+      // Fetch full order details (including member photos) in the background.
+      // The orders list API may intentionally omit heavy fields for performance.
+      ordersApi
+        .getOrder(existing.id)
+        .then((full) => {
+          if (!full) return;
+          setOrder(full);
+          setDescription(full.description || '');
+        })
+        .catch(() => { });
+
       // Start render job immediately when order is loaded (so "Show Variants" has images ready)
       if (!ensureRenderStartedRef.current.has(existing.id)) {
         const { canGenerate } = canGenerateVariants(existing);
@@ -374,6 +386,16 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
         if (updated) {
           setOrder(updated);
           setDescription(updated.description || '');
+
+          ordersApi
+            .getOrder(updated.id)
+            .then((full) => {
+              if (!full) return;
+              setOrder(full);
+              setDescription(full.description || '');
+            })
+            .catch(() => { });
+
           // Start render job immediately when order is loaded
           if (!ensureRenderStartedRef.current.has(updated.id)) {
             const { canGenerate } = canGenerateVariants(updated);

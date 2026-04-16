@@ -54,6 +54,8 @@ export interface AdminMember {
     settings: OrderSettings;
     groupId?: string; // For ambassador referral tracking
     groupName?: string; // Populated from Group.name
+    /** Populated from Group.yearOfPassing when order is linked to a group */
+    yearOfPassing?: string;
     pricePerMember?: number; // Populated from Group.pricePerMember or default 189
     centerVariantImages?: { variantId: string; imageUrl: string; centerMemberName?: string; gridType?: 'square' | 'hexagonal' }[];
     centerVariantsDone?: number;

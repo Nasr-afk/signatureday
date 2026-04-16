@@ -126,7 +126,15 @@ export const getOrders = async (req, res) => {
     const skip = (pageNum - 1) * limitNum;
 
     const [data, total] = await Promise.all([
-      Order.find(query).sort(sort).skip(skip).limit(limitNum).populate('groupId', 'name layoutMode gridTemplate pricePerMember').lean({ virtuals: true }),
+      // List endpoint: avoid huge payloads (member photos can be base64 and slow to serialize).
+      // Order detail endpoint (`getOrderById`) still returns full data when needed.
+      Order.find(query)
+        .sort(sort)
+        .skip(skip)
+        .limit(limitNum)
+        .select('-members.photo')
+        .populate('groupId', 'name layoutMode gridTemplate pricePerMember yearOfPassing')
+        .lean({ virtuals: true }),
       Order.countDocuments(query),
     ]);
 
@@ -138,6 +146,7 @@ export const getOrders = async (req, res) => {
     const orders = data.map((o) => {
       const g = o.groupId;
       const groupName = g?.name ?? undefined;
+      const yearOfPassing = g?.yearOfPassing ?? undefined;
       const layoutMode = g?.layoutMode ?? 'square'; // Default to square if group missing
       const gridTemplate = g?.gridTemplate ?? o.gridTemplate ?? 'square';
       const pricePerMember = g?.pricePerMember ?? 129;
@@ -175,6 +184,7 @@ export const getOrders = async (req, res) => {
         id: oid,
         groupId: groupIdStr,
         groupName,
+        yearOfPassing,
         layoutMode,
         gridTemplate,
         pricePerMember,
@@ -184,9 +194,19 @@ export const getOrders = async (req, res) => {
       };
     });
 
-    return res.json({ orders, total });
+    // Avoid crashing the server on BigInt serialization (JSON.stringify throws on BigInt).
+    // Also stringify before setting headers so we can return a clean 500 on failure.
+    const payload = { orders, total };
+    try {
+      const body = JSON.stringify(payload, (_k, v) => (typeof v === 'bigint' ? v.toString() : v));
+      return res.type('json').send(body);
+    } catch (serr) {
+      console.error('getOrders serialization error:', serr);
+      return res.status(500).json({ message: 'Failed to serialize orders response' });
+    }
   } catch (err) {
     console.error('getOrders error:', err);
+    if (res.headersSent) return;
     return res.status(500).json({ message: 'Failed to fetch orders' });
   }
 };
@@ -207,10 +227,11 @@ export const getOrderById = async (req, res) => {
       query = { clientOrderId: id };
     }
 
-    const order = await Order.findOne(query).populate('groupId', 'name layoutMode gridTemplate pricePerMember').lean({ virtuals: true });
+    const order = await Order.findOne(query).populate('groupId', 'name layoutMode gridTemplate pricePerMember yearOfPassing').lean({ virtuals: true });
     if (!order) return res.status(404).json({ message: 'Order not found' });
     const g = order.groupId;
     const groupName = g?.name ?? undefined;
+    const yearOfPassing = g?.yearOfPassing ?? undefined;
     const layoutMode = g?.layoutMode ?? 'square';
     const gridTemplate = g?.gridTemplate ?? order.gridTemplate ?? 'square';
     const pricePerMember = g?.pricePerMember ?? 129;
@@ -220,6 +241,7 @@ export const getOrderById = async (req, res) => {
       id: order.clientOrderId || String(order._id),
       groupId: groupIdStr,
       groupName,
+      yearOfPassing,
       layoutMode,
       gridTemplate,
       pricePerMember,

@@ -188,6 +188,23 @@ const groupSchema = new mongoose.Schema(
       type: Number,
       min: 0,
       default: null
+    },
+
+    // Sales contact tracking (admin use)
+    contactStatus: {
+      type: String,
+      enum: ['not_contacted', 'contacted'],
+      default: 'not_contacted',
+      index: true
+    },
+    contactedAt: {
+      type: Date,
+      default: null
+    },
+    contactedByUserId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null
     }
   },
   {

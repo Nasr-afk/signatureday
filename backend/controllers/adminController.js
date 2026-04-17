@@ -626,9 +626,28 @@ export const listAmbassadorGroupsAdmin = async (req, res) => {
       .lean();
     const userMap = new Map(users.map((u) => [u._id.toString(), u]));
 
+    const groupIds = items.map((g) => g._id).filter(Boolean);
+    const latestOrders = groupIds.length
+      ? await Order.aggregate([
+          { $match: { groupId: { $in: groupIds } } },
+          { $sort: { createdAt: -1 } },
+          {
+            $group: {
+              _id: '$groupId',
+              status: { $first: '$status' },
+              orderCreatedAt: { $first: '$createdAt' },
+            },
+          },
+        ])
+      : [];
+    const orderByGroupId = new Map(
+      latestOrders.map((o) => [String(o._id), { status: o.status, createdAt: o.orderCreatedAt }])
+    );
+
     const origin = getOrigin();
     const mapped = items.map((g) => {
       const creator = g.createdByUserId ? userMap.get(g.createdByUserId.toString()) : null;
+      const latestOrder = orderByGroupId.get(g._id.toString()) || null;
       return {
         id: g._id.toString(),
         teamName: g.name,
@@ -638,7 +657,12 @@ export const listAmbassadorGroupsAdmin = async (req, res) => {
         creatorEmail: creator?.email ?? '—',
         creatorPhone: g.phone || creator?.phone || '—',
         membersJoined: Array.isArray(g.members) ? g.members.length : 0,
-        createdAt: g.createdAt
+        totalMembers: g.totalMembers || 0,
+        createdAt: g.createdAt,
+        orderStatus: latestOrder?.status ?? null,
+        orderStatusUpdatedAt: latestOrder?.createdAt ?? null,
+        contactStatus: g.contactStatus || 'not_contacted',
+        contactedAt: g.contactedAt || null
       };
     });
 
@@ -668,7 +692,7 @@ export const listDirectGroups = async (req, res) => {
 
     const [items, total] = await Promise.all([
       Group.find({ $or: [{ ambassadorId: null }, { ambassadorId: { $exists: false } }] })
-        .sort({ updatedAt: -1 })
+        .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
         .lean(),
@@ -681,6 +705,24 @@ export const listDirectGroups = async (req, res) => {
       .lean();
     const userMap = new Map(users.map((u) => [u._id.toString(), u]));
 
+    const groupIds = items.map((g) => g._id).filter(Boolean);
+    const latestOrders = groupIds.length
+      ? await Order.aggregate([
+          { $match: { groupId: { $in: groupIds } } },
+          { $sort: { createdAt: -1 } },
+          {
+            $group: {
+              _id: '$groupId',
+              status: { $first: '$status' },
+              orderCreatedAt: { $first: '$createdAt' },
+            },
+          },
+        ])
+      : [];
+    const orderByGroupId = new Map(
+      latestOrders.map((o) => [String(o._id), { status: o.status, createdAt: o.orderCreatedAt }])
+    );
+
     const origin = getOrigin();
     const mapped = items.map((g) => {
       const creator = g.createdByUserId ? userMap.get(g.createdByUserId.toString()) : null;
@@ -692,6 +734,7 @@ export const listDirectGroups = async (req, res) => {
         ? new Date(Math.max(...memberDates.map((d) => new Date(d).getTime())))
         : null;
       const lastActivityAt = lastMemberJoin || g.updatedAt || g.createdAt;
+      const latestOrder = orderByGroupId.get(g._id.toString()) || null;
       return {
         id: g._id.toString(),
         teamName: g.name,
@@ -703,7 +746,11 @@ export const listDirectGroups = async (req, res) => {
         membersJoined: Array.isArray(g.members) ? g.members.length : 0,
         totalMembers: g.totalMembers || 0,
         createdAt: g.createdAt,
-        lastActivityAt
+        lastActivityAt,
+        orderStatus: latestOrder?.status ?? null,
+        orderStatusUpdatedAt: latestOrder?.createdAt ?? null,
+        contactStatus: g.contactStatus || 'not_contacted',
+        contactedAt: g.contactedAt || null
       };
     });
 
@@ -777,5 +824,49 @@ export const getGroupWithParticipants = async (req, res) => {
   } catch (err) {
     console.error('getGroupWithParticipants error:', err);
     res.status(500).json({ message: 'Failed to load group participants' });
+  }
+};
+
+/**
+ * Update sales contact status for a group.
+ * @route   PATCH /api/admin/manage-groups/group/:groupId/contact-status
+ * @access  Admin
+ */
+export const updateGroupContactStatus = async (req, res) => {
+  try {
+    const { groupId } = req.params;
+    const { status } = req.body || {};
+
+    if (!['not_contacted', 'contacted'].includes(status)) {
+      return res.status(400).json({ message: 'Invalid status. Use not_contacted or contacted.' });
+    }
+
+    const group = await Group.findById(groupId);
+    if (!group) {
+      return res.status(404).json({ message: 'Group not found' });
+    }
+
+    group.contactStatus = status;
+    if (status === 'contacted') {
+      group.contactedAt = new Date();
+      group.contactedByUserId = req.user?._id || null;
+    } else {
+      group.contactedAt = null;
+      group.contactedByUserId = null;
+    }
+
+    await group.save();
+
+    return res.json({
+      group: {
+        id: group._id.toString(),
+        contactStatus: group.contactStatus,
+        contactedAt: group.contactedAt,
+        contactedByUserId: group.contactedByUserId ? group.contactedByUserId.toString() : null
+      }
+    });
+  } catch (err) {
+    console.error('updateGroupContactStatus error:', err);
+    return res.status(500).json({ message: 'Failed to update contact status' });
   }
 };

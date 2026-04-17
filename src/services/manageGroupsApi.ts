@@ -39,6 +39,10 @@ export interface GroupRowItem {
   totalMembers: number;
   createdAt: string;
   lastActivityAt?: string;
+  orderStatus?: string | null;
+  orderStatusUpdatedAt?: string | null;
+  contactStatus?: 'not_contacted' | 'contacted';
+  contactedAt?: string | null;
 }
 
 export interface GroupWithParticipantsGroup {
@@ -125,6 +129,24 @@ export const manageGroupsApi = {
       credentials: 'include',
       headers: getAuthHeaders(),
     });
+    return handleResponse(res);
+  },
+
+  updateGroupContactStatus: async (
+    groupId: string,
+    status: 'not_contacted' | 'contacted'
+  ): Promise<{
+    group: { id: string; contactStatus: 'not_contacted' | 'contacted'; contactedAt: string | null; contactedByUserId: string | null };
+  }> => {
+    const res = await fetch(
+      `/api/admin/manage-groups/group/${encodeURIComponent(groupId)}/contact-status`,
+      {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ status }),
+      }
+    );
     return handleResponse(res);
   },
 };

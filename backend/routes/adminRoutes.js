@@ -7,7 +7,8 @@ import {
   listAmbassadorsWithGroups,
   listAmbassadorGroupsAdmin,
   listDirectGroups,
-  getGroupWithParticipants
+  getGroupWithParticipants,
+  updateGroupContactStatus
 } from '../controllers/adminController.js';
 
 const router = express.Router();
@@ -24,5 +25,6 @@ router.get('/manage-groups/ambassadors', protect, isAdmin, listAmbassadorsWithGr
 router.get('/manage-groups/ambassadors/:ambassadorId/groups', protect, isAdmin, listAmbassadorGroupsAdmin);
 router.get('/manage-groups/direct', protect, isAdmin, listDirectGroups);
 router.get('/manage-groups/group/:groupId', protect, isAdmin, getGroupWithParticipants);
+router.patch('/manage-groups/group/:groupId/contact-status', protect, isAdmin, updateGroupContactStatus);
 
 export default router;

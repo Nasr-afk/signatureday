@@ -37,6 +37,67 @@ export default function ManageGroupsAmbassadorLed() {
   const [groupsPageSize, setGroupsPageSize] = useState(20);
   const [groupsTotal, setGroupsTotal] = useState(0);
 
+  const handleToggleContactStatus = async (groupId: string, nextStatus: 'not_contacted' | 'contacted') => {
+    const prev = groups;
+    setGroups((cur) =>
+      cur.map((g) =>
+        g.id === groupId
+          ? { ...g, contactStatus: nextStatus, contactedAt: nextStatus === 'contacted' ? new Date().toISOString() : null }
+          : g
+      )
+    );
+    try {
+      await manageGroupsApi.updateGroupContactStatus(groupId, nextStatus);
+    } catch (e: unknown) {
+      setGroups(prev);
+      const err = e as { message?: string };
+      toast.error(err?.message || 'Failed to update contact status');
+    }
+  };
+
+  const orderStatusLabel = (status?: string | null) => {
+    if (!status) return 'NO ORDER';
+    switch (status) {
+      case 'new': return 'NEW';
+      case 'in_progress': return 'IN PROGRESS';
+      case 'ready': return 'READY';
+      case 'shipped': return 'SHIPPED';
+      case 'delivered': return 'DELIVERED';
+      case 'out_for_delivery': return 'OUT FOR DELIVERY';
+      case 'pending': return 'PENDING';
+      default: return String(status).replace(/_/g, ' ').toUpperCase();
+    }
+  };
+
+  const orderStatusClasses = (status?: string | null) => {
+    switch (status) {
+      case 'new':
+        return 'bg-brand-light text-brand-purple border-brand-purple/20';
+      case 'in_progress':
+        return 'bg-orange-50 text-brand-orange border-brand-orange/20';
+      case 'ready':
+        return 'bg-pink-50 text-brand-pink border-brand-pink/20';
+      case 'shipped':
+        return 'bg-indigo-600 text-white border-indigo-700';
+      case 'delivered':
+        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      case 'out_for_delivery':
+        return 'bg-blue-50 text-blue-700 border-blue-200';
+      case 'pending':
+        return 'bg-amber-50 text-amber-700 border-amber-200';
+      default:
+        return 'bg-slate-50 text-slate-600 border-slate-200';
+    }
+  };
+
+  const contactLabel = (status?: 'not_contacted' | 'contacted') =>
+    status === 'contacted' ? 'CONTACTED' : 'NOT CONTACTED';
+
+  const contactClasses = (status?: 'not_contacted' | 'contacted') =>
+    status === 'contacted'
+      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+      : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100';
+
   useEffect(() => {
     const load = async () => {
       try {
@@ -228,13 +289,15 @@ export default function ManageGroupsAmbassadorLed() {
                       <TableHead className="px-5 py-3.5 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Group Leader</TableHead>
                       <TableHead className="px-5 py-3.5 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">Members Joined</TableHead>
                       <TableHead className="px-5 py-3.5 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">Created At</TableHead>
+                      <TableHead className="px-5 py-3.5 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">Delivery Status</TableHead>
+                      <TableHead className="px-5 py-3.5 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">Contact</TableHead>
                       <TableHead className="px-5 py-3.5 text-right text-xs font-semibold text-slate-500 uppercase tracking-wider">Action</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody className="divide-y divide-slate-50 bg-white">
                     {loadingGroups && (
                       <TableRow>
-                        <TableCell colSpan={6} className="text-center text-slate-400 py-20">
+                        <TableCell colSpan={8} className="text-center text-slate-400 py-20">
                           <div className="flex flex-col items-center justify-center space-y-3">
                             <div className="animate-spin rounded-full h-8 w-8 border-2 border-brand-purple border-t-transparent"></div>
                             <span className="text-sm font-medium text-slate-600">Loading groups...</span>
@@ -287,6 +350,45 @@ export default function ManageGroupsAmbassadorLed() {
                               ? format(new Date(g.createdAt), 'MMM dd, yyyy h:mm a')
                               : '—'}
                           </TableCell>
+                          <TableCell className="px-5 py-4 text-center">
+                            <span
+                              className={cn(
+                                'inline-flex items-center justify-center px-2.5 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap',
+                                orderStatusClasses(g.orderStatus ?? null)
+                              )}
+                              title={g.orderStatusUpdatedAt ? `Last order: ${format(new Date(g.orderStatusUpdatedAt), 'MMM dd, yyyy h:mm a')}` : undefined}
+                            >
+                              {orderStatusLabel(g.orderStatus ?? null)}
+                            </span>
+                          </TableCell>
+                          <TableCell className="px-5 py-4 text-center">
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  className={cn(
+                                    'h-6 px-2.5 rounded-full border text-[10px] font-extrabold tracking-wide transition-colors',
+                                    contactClasses(g.contactStatus || 'not_contacted')
+                                  )}
+                                  onClick={() =>
+                                    handleToggleContactStatus(
+                                      g.id,
+                                      (g.contactStatus || 'not_contacted') === 'contacted' ? 'not_contacted' : 'contacted'
+                                    )
+                                  }
+                                >
+                                  {contactLabel(g.contactStatus || 'not_contacted')}
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent side="left">
+                                {(g.contactStatus || 'not_contacted') === 'contacted'
+                                  ? 'Click to mark as Not contacted'
+                                  : 'Click to mark as Contacted'}
+                              </TooltipContent>
+                            </Tooltip>
+                          </TableCell>
                           <TableCell className="px-5 py-4 text-right">
                             <div className="flex items-center justify-end gap-3">
                               <TooltipProvider>
@@ -310,7 +412,7 @@ export default function ManageGroupsAmbassadorLed() {
                       ))}
                     {!loadingGroups && (groups.length === 0 || groupsPage >= Math.ceil(groupsTotal / groupsPageSize) || groupsTotal === 0) && (
                       <TableRow className="hover:bg-transparent border-0">
-                        <TableCell colSpan={6} className="py-12 text-center border-0">
+                        <TableCell colSpan={8} className="py-12 text-center border-0">
                           <div className="flex flex-col items-center gap-2">
                             <div className="w-10 h-10 rounded-full bg-slate-50 flex items-center justify-center border border-slate-100">
                               <Users className="w-5 h-5 text-slate-400" />

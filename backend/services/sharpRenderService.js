@@ -155,7 +155,7 @@ const processImage = async (imageBuffer, targetWidth, targetHeight) => {
   }
 
   try {
-    return await sharp(imageBuffer)
+    return await sharp(imageBuffer).rotate()
       .resize(targetWidth, targetHeight, {
         fit: 'cover',
         position: 'centre'
@@ -200,6 +200,32 @@ const fetchImagesWithRateLimit = async (members, cellWidth, cellHeight, maxConcu
   return results;
 };
 
+const sameMemberForSwap = (a, b) => {
+  if (!a || !b) return false;
+  if (a.id != null && b.id != null && String(a.id) === String(b.id)) return true;
+  if (a.memberRollNumber && b.memberRollNumber && String(a.memberRollNumber) === String(b.memberRollNumber)) {
+    return true;
+  }
+  if (a.name && b.name && String(a.name).trim() === String(b.name).trim()) return true;
+  return false;
+};
+
+/**
+ * Border slot at centerIndex still uses that linear index in the layout enumerator,
+ * but after a center swap variant.members[centerIndex] is the new center face.
+ * Use the displaced member (matches order.members[centerIndex] at another index).
+ */
+const memberForBorderSlot = (order, variant, memberIndex) => {
+  if (memberIndex < 0 || memberIndex >= variant.members.length) return null;
+  if (memberIndex !== variant.centerIndex) return variant.members[memberIndex];
+  const orig = order.members[variant.centerIndex];
+  if (!orig) return variant.members[memberIndex];
+  const partnerIdx = variant.members.findIndex(
+    (m, j) => j !== variant.centerIndex && m && sameMemberForSwap(m, orig)
+  );
+  return partnerIdx >= 0 ? variant.members[partnerIdx] : variant.members[memberIndex];
+};
+
 /**
  * Render a single variant using Sharp with proper template layout
  */
@@ -234,14 +260,12 @@ const renderVariantWithSharp = async (order, variant, imageBuffersMap, canvasCon
       memberId = centerMember.id || centerMember.memberRollNumber;
       imageBuffer = imageBuffersMap.get(memberId);
     } else {
-      // Border cell - use the member at the specified index
+      // Border cell — same index rules as frontend VariantRenderer (displaced at centerIndex)
       const memberIndex = cell.index;
-      if (memberIndex >= 0 && memberIndex < variant.members.length) {
-        const member = variant.members[memberIndex];
-        if (member) {
-          memberId = member.id || member.memberRollNumber || `member-${memberIndex}`;
-          imageBuffer = imageBuffersMap.get(memberId);
-        }
+      const member = memberForBorderSlot(order, variant, memberIndex);
+      if (member) {
+        memberId = member.id || member.memberRollNumber || `member-${memberIndex}`;
+        imageBuffer = imageBuffersMap.get(memberId);
       }
     }
 
@@ -329,7 +353,7 @@ export const queueOrderRender = async (orderId) => {
     const effectiveOrderId = order.clientOrderId || String(order._id);
 
     setImmediate(() => {
-      processRenderJob(effectiveOrderId, order, renderStatus._id).catch(err => {
+      processRenderJob(effectiveOrderId, order, renderStatus._id).catch((err) => {
         console.error(`[SharpRender] Background job failed for order ${orderId}:`, err);
       });
     });
@@ -532,20 +556,31 @@ const processRenderJob = async (orderId, order, statusId) => {
             `uploadRenderedVariant(${variantId})`
           );
 
-          // Save to VariationTemplates collection with gridType
-          await withTimeout(VariationTemplate.create({
-            orderId,
-            variantId,
-            gridType,
-            centerMemberId,
-            centerMemberName,
-            imageUrl: uploadResult.url,
-            width: uploadResult.width,
-            height: uploadResult.height,
-            sizeBytes: uploadResult.sizeBytes || imageBuffer.length,
-            format: uploadResult.format || 'png',
-            status: 'completed'
-          }), VARIANT_STEP_TIMEOUT_MS, `VariationTemplate.create(${variantId})`);
+          // Upsert so overlapping re-renders cannot E11000 on unique (orderId, variantId)
+          await withTimeout(
+            VariationTemplate.findOneAndUpdate(
+              { orderId, variantId },
+              {
+                $set: {
+                  orderId,
+                  variantId,
+                  gridType,
+                  centerMemberId,
+                  centerMemberName,
+                  imageUrl: uploadResult.url,
+                  width: uploadResult.width,
+                  height: uploadResult.height,
+                  sizeBytes: uploadResult.sizeBytes || imageBuffer.length,
+                  format: uploadResult.format || 'png',
+                  status: 'completed',
+                  error: null,
+                },
+              },
+              { upsert: true, new: true }
+            ),
+            VARIANT_STEP_TIMEOUT_MS,
+            `VariationTemplate.upsert(${variantId})`
+          );
 
           // Update render status
           await withTimeout(OrderRenderStatus.updateOne(
@@ -568,17 +603,22 @@ const processRenderJob = async (orderId, order, statusId) => {
           console.error(`[SharpRender] Failed ${gridType} variant ${variantId}:`, variantError.message);
           failedVariants.push({ variantId, gridType, error: variantError.message });
 
-          // Save failed status to VariationTemplates
-          await VariationTemplate.create({
-            orderId,
-            variantId,
-            gridType,
-            centerMemberId,
-            centerMemberName,
-            imageUrl: '',
-            status: 'failed',
-            error: variantError.message
-          });
+          await VariationTemplate.findOneAndUpdate(
+            { orderId, variantId },
+            {
+              $set: {
+                orderId,
+                variantId,
+                gridType,
+                centerMemberId,
+                centerMemberName,
+                imageUrl: '',
+                status: 'failed',
+                error: variantError.message,
+              },
+            },
+            { upsert: true, new: true }
+          );
 
           await OrderRenderStatus.updateOne(
             { _id: statusId, "variants.variantId": variantId },

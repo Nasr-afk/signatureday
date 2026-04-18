@@ -444,7 +444,7 @@ export const renderHexVariant = async (order, variant, imageBuffersMap, canvasCo
             : await createPlaceholder(clampW, clampH);
 
         try {
-            const resized = await sharp(photoBuffer)
+            const resized = await sharp(photoBuffer).rotate()
                 .resize(clampW, clampH, { fit: 'cover', position: 'centre' })
                 .ensureAlpha()
                 .png()

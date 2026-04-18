@@ -55,7 +55,7 @@ export const cropBufferToTarget = async (inputBuffer, targetWidth, targetHeight,
   if (!inputBuffer) return null;
 
   try {
-    const image = sharp(inputBuffer, { failOn: 'none' });
+    const image = sharp(inputBuffer, { failOn: 'none' }).rotate();
     const metadata = await image.metadata();
     if (!metadata.width || !metadata.height) {
       return inputBuffer;

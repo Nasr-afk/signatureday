@@ -234,7 +234,7 @@ export const previewMemberPhoto = async (req, res) => {
     const baseBuffer = Buffer.from(await response.arrayBuffer());
     const outputBuffer = crop
       ? await cropBufferToTarget(baseBuffer, width, height, crop)
-      : baseBuffer;
+      : await sharp(baseBuffer).rotate().toBuffer();
 
     res.setHeader('Content-Type', contentType.includes('png') ? 'image/png' : 'image/jpeg');
     res.setHeader('Cache-Control', 'public, max-age=300');

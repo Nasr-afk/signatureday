@@ -211,6 +211,8 @@ export const VariantRenderer: React.FC<VariantRendererProps> = ({
           else if (count === 22) effectiveKey = '22';
           else if (count === 23) effectiveKey = '23';
           else if (count === 33) effectiveKey = '33';
+          else if (count === 34) effectiveKey = '34';
+          else if (count === 35) effectiveKey = '35';
           else if (count === 45) effectiveKey = '45';
         }
         const is8to19 = effectiveKey === '8' || effectiveKey === '9' || effectiveKey === '10' || effectiveKey === '11' || effectiveKey === '12' || effectiveKey === '13' || effectiveKey === '14' || effectiveKey === '15' || effectiveKey === '16' || effectiveKey === '17' || effectiveKey === '18' || effectiveKey === '19';
@@ -393,8 +395,28 @@ export const VariantRenderer: React.FC<VariantRendererProps> = ({
           });
         };
 
-        // Helper: safe getter that ignores center index when needed
-        const memberAt = (idx: number) => variant.members[idx];
+        const sameMemberForSwap = (
+          a: { id?: string; memberRollNumber?: string; name?: string },
+          b: { id?: string; memberRollNumber?: string; name?: string }
+        ) => {
+          if (a.id && b.id && a.id === b.id) return true;
+          if (a.memberRollNumber && b.memberRollNumber && a.memberRollNumber === b.memberRollNumber) return true;
+          if (a.name && b.name && a.name === b.name) return true;
+          return false;
+        };
+
+        // Perimeter slot at centerIndex still maps to that array index in layout enumerators,
+        // but after a center swap it must show the displaced member (original occupant of that
+        // slot from the order), not the center face twice.
+        const memberAt = (idx: number) => {
+          if (idx !== variant.centerIndex) return variant.members[idx];
+          const orig = order.members[variant.centerIndex];
+          if (!orig) return variant.members[idx];
+          const partnerIdx = variant.members.findIndex(
+            (m, j) => j !== variant.centerIndex && sameMemberForSwap(m, orig)
+          );
+          return partnerIdx >= 0 ? variant.members[partnerIdx] : variant.members[idx];
+        };
 
         // Draw using shared enumerator for the selected template
         if (effectiveKey === '45') {

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { format } from 'date-fns';
-import { Edit3, Save, Download, Package, User, CreditCard, Users, Eye, Settings, Grid, Edit, Upload, Layers, Type, Palette, ZoomIn, ZoomOut, Download as DownloadIcon, Hexagon, Square, Printer, Check, Search, X } from 'lucide-react';
+import { Edit3, Save, Download, Package, User, CreditCard, Users, Eye, Settings, Grid, Edit, Upload, Layers, Type, Palette, ZoomIn, ZoomOut, Download as DownloadIcon, Hexagon, Square, Printer, Check, Search, X, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -843,16 +843,10 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                         variant="outline"
                         size="sm"
                         className="h-6 px-2 text-xs border-amber-200 text-amber-700 hover:bg-amber-50"
-                        title="Click to restart if rendering is stuck"
-                        onClick={async () => {
-                          try {
-                            await ordersApi.ensureRender(order.id, true);
-                            toast.success('Render job restarted');
-                            refreshOrders();
-                          } catch (e: any) {
-                            toast.error(e.message || 'Failed to restart');
-                          }
-                        }}
+                        title="Tip: let this run finish, then use Re-render to rebuild (starting a second job mid-run causes errors)"
+                        onClick={() =>
+                          toast.info('Let this render finish, then press Re-render if you need a fresh batch.')
+                        }
                       >
                         Restart
                       </Button>
@@ -881,23 +875,30 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                       </Button>
                     </span>
                   )}
-                  {order.centerVariantsStatus === 'completed' && (order.centerVariantsDone ?? 0) > 0 && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={async () => {
-                        try {
-                          await ordersApi.ensureRender(order.id, true);
-                          toast.success('Re-render job queued');
-                          refreshOrders();
-                        } catch (e: any) {
-                          toast.error(e.message || 'Failed to re-render');
-                        }
-                      }}
-                    >
-                      Re-render
-                    </Button>
-                  )}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={order.centerVariantsStatus === 'processing'}
+                    title={
+                      order.centerVariantsStatus === 'processing'
+                        ? 'Rendering in progress'
+                        : 'Queue a fresh server render of center variants (clears cached images)'
+                    }
+                    onClick={async () => {
+                      try {
+                        await ordersApi.ensureRender(order.id, true);
+                        toast.success('Re-render job queued');
+                        refreshOrders();
+                      } catch (e: any) {
+                        toast.error(e.message || 'Failed to re-render');
+                      }
+                    }}
+                  >
+                    <RefreshCw
+                      className={`h-4 w-4 mr-2 ${order.centerVariantsStatus === 'processing' ? 'animate-spin' : ''}`}
+                    />
+                    Re-render
+                  </Button>
                   <TooltipProvider>
                     <Tooltip>
                       <TooltipTrigger asChild>

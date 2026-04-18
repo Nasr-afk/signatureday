@@ -3,6 +3,8 @@
  * Each enumerate function yields slot specifications for placing members
  */
 
+import * as squareLayouts34to96 from './squareLayouts34to96.generated.js';
+
 /**
  * Enumerate layout for 12-member template
  */
@@ -108,35 +110,35 @@ export function enumerate20() {
 }
 
 /**
- * Enumerate layout for 33-member template
+ * Enumerate layout for 33-member template (7 columns x 9 rows)
  */
 export function enumerate33() {
   const slots = [];
-  // Top row (8 cells)
-  for (let c = 0; c < 8; c++) {
-    slots.push({ kind: 'top', index: c, r: 0, c, rspan: 1, cspan: 1 });
+  // Row 0: Top extension (4 cells centered: 1.5, 2.5, 3.5, 4.5)
+  for (let i = 0; i < 4; i++) {
+    slots.push({ kind: 'topExt', index: 29 + i, r: 0, c: 1.5 + i });
   }
-  // Left side (4 cells)
-  for (let r = 0; r < 4; r++) {
-    slots.push({ kind: 'left', index: 8 + r, r: 1 + r, c: 0, rspan: 1, cspan: 1 });
+  // Row 1: Top row (7 cells)
+  for (let c = 0; c < 7; c++) {
+    slots.push({ kind: 'top', index: c, r: 1, c });
   }
-  // Center
-  slots.push({ kind: 'center', index: -1, r: 1, c: 1, rspan: 4, cspan: 6 });
-  // Right side (4 cells)
-  for (let r = 0; r < 4; r++) {
-    slots.push({ kind: 'right', index: 12 + r, r: 1 + r, c: 7, rspan: 1, cspan: 1 });
+  // Rows 2-6: Left, Center, Right
+  for (let r = 0; r < 5; r++) {
+    slots.push({ kind: 'left', index: 7 + r, r: 2 + r, c: 0 });
   }
-  // Bottom row (8 cells)
-  for (let c = 0; c < 8; c++) {
-    slots.push({ kind: 'bottom', index: 16 + c, r: 5, c, rspan: 1, cspan: 1 });
+  slots.push({ kind: 'center', index: -1, r: 2, c: 1, rspan: 5, cspan: 5 });
+  for (let r = 0; r < 5; r++) {
+    slots.push({ kind: 'right', index: 12 + r, r: 2 + r, c: 6 });
   }
-  // Bottom extension (8 cells)
-  for (let c = 0; c < 8; c++) {
-    slots.push({ kind: 'bottomExt', index: 24 + c, r: 6, c, rspan: 1, cspan: 1 });
+  // Row 7: Bottom row (7 cells)
+  for (let c = 0; c < 7; c++) {
+    slots.push({ kind: 'bottom', index: 17 + c, r: 7, c });
   }
-  // Bottom-most (1 cell centered)
-  slots.push({ kind: 'bottomMostExt', index: 32, r: 7, c: 3.5, rspan: 1, cspan: 1 });
-  return { slots, cols: 8, rows: 8 };
+  // Row 8: Bottom extension (5 cells centered: 1, 2, 3, 4, 5)
+  for (let i = 0; i < 5; i++) {
+    slots.push({ kind: 'bottomExt', index: 24 + i, r: 8, c: 1 + i });
+  }
+  return { slots, cols: 7, rows: 9 };
 }
 
 /**
@@ -196,8 +198,6 @@ export function getLayoutForMemberCount(memberCount) {
     22: enumerate20,
     23: enumerate20,
     33: enumerate33,
-    34: enumerate33,
-    35: enumerate33,
     45: enumerate45,
   };
 
@@ -206,7 +206,17 @@ export function getLayoutForMemberCount(memberCount) {
     return layoutMap[memberCount]();
   }
 
-  // Default to 45 for larger groups, or 18 for smaller
+  // 34–96: must match frontend square/N.tsx + src/templates/layouts.ts (not enumerate33)
+  const generatedName = `enumerate${memberCount}`;
+  if (
+    memberCount >= 34 &&
+    memberCount <= 96 &&
+    typeof squareLayouts34to96[generatedName] === 'function'
+  ) {
+    return squareLayouts34to96[generatedName]();
+  }
+
+  // Defaults for sizes without a dedicated layout module
   if (memberCount >= 36) {
     return enumerate45();
   } else if (memberCount >= 24) {

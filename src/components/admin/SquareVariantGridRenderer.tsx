@@ -22,7 +22,9 @@ export const SquareVariantGridRenderer: React.FC<SquareVariantGridRendererProps>
 
     const capture = async () => {
       try {
-        await new Promise((resolve) => setTimeout(resolve, 300));
+        // Larger templates need more time for lazy-loaded images before capture (same pipeline as ≤23 grids).
+        const settleMs = order.members.length > 23 ? 900 : 300;
+        await new Promise((resolve) => setTimeout(resolve, settleMs));
         if (!captureRef.current || cancelled) return;
 
         const canvas = await html2canvas(captureRef.current, {

@@ -52,7 +52,7 @@ export const ensureRender = async (req, res) => {
 
     // Force re-render: delete existing status, variation templates, and clear order's centerVariantImages
     if (force && status) {
-      console.log(`[Render] Force re-render for order ${orderId}`);
+      console.log(`[Render] Force re-render for order ${orderId} (previous status: ${status.status})`);
       await OrderRenderStatus.deleteOne({ orderId: String(orderId) });
       await VariationTemplate.deleteMany({ orderId: String(orderId) });
       await Order.updateOne(

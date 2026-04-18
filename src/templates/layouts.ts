@@ -338,27 +338,30 @@ export async function enumerate23(cb: EnumerateCallback) {
 // 20..27 -> bottom row (8)
 // 28..32 -> bottom extension (5 centered)
 export async function enumerate33(cb: EnumerateCallback) {
-  // 1) Top row (8 cells) – row 0
-  for (let c = 0; c < 8; c++) {
-    await cb({ kind: 'top', index: c, r: 0, c });
+  // Row 0: Top extension (4 cells centered: 1.5, 2.5, 3.5, 4.5 for 7 columns? No, if 2,3,4,5 is fine)
+  // Matching 33.tsx: colIndex + 2 for length 4. (2,3,4,5)
+  for (let i = 0; i < 4; i++) {
+    await cb({ kind: 'topExt', index: 29 + i, r: 0, c: 1.5 + i });
   }
-  // 2) Left side (6 cells) – rows 1..6 at col 0
-  for (let r = 0; r < 6; r++) {
-    await cb({ kind: 'left', index: 8 + r, r: 1 + r, c: 0 });
+  // Row 1: Top row (7 cells)
+  for (let c = 0; c < 7; c++) {
+    await cb({ kind: 'top', index: c, r: 1, c });
   }
-  // 3) Center (spans 6x6) – starts at row 1, col 1
-  await cb({ kind: 'center', index: -1, r: 1, c: 1, rspan: 6, cspan: 6 });
-  // 4) Right side (6 cells) – rows 1..6 at col 7
-  for (let r = 0; r < 6; r++) {
-    await cb({ kind: 'right', index: 14 + r, r: 1 + r, c: 7 });
+  // Rows 2-6: Left, Center, Right
+  for (let r = 0; r < 5; r++) {
+    await cb({ kind: 'left', index: 7 + r, r: 2 + r, c: 0 });
   }
-  // 5) Bottom row (8 cells) – row 7
-  for (let c = 0; c < 8; c++) {
-    await cb({ kind: 'bottom', index: 20 + c, r: 7, c });
+  await cb({ kind: 'center', index: -1, r: 2, c: 1, rspan: 5, cspan: 5 });
+  for (let r = 0; r < 5; r++) {
+    await cb({ kind: 'right', index: 12 + r, r: 2 + r, c: 6 });
   }
-  // 6) Bottom extension (5 cells, centered) – row 8, cols 1.5..5.5
+  // Row 7: Bottom row (7 cells)
+  for (let c = 0; c < 7; c++) {
+    await cb({ kind: 'bottom', index: 17 + c, r: 7, c });
+  }
+  // Row 8: Bottom extension (5 cells centered: 1, 2, 3, 4, 5)
   for (let i = 0; i < 5; i++) {
-    await cb({ kind: 'bottomExt', index: 28 + i, r: 8, c: 1.5 + i });
+    await cb({ kind: 'bottomExt', index: 24 + i, r: 8, c: 1 + i });
   }
 }
 
@@ -371,27 +374,29 @@ export async function enumerate33(cb: EnumerateCallback) {
 // 20..27 -> bottom row (8)
 // 28..33 -> bottom extension (6 centered)
 export async function enumerate34(cb: EnumerateCallback) {
-  // 1) Top row (8 cells) – row 0
-  for (let c = 0; c < 8; c++) {
-    await cb({ kind: 'top', index: c, r: 0, c });
+  // Row 0: Top extension (5 cells centered: 1, 2, 3, 4, 5)
+  for (let i = 0; i < 5; i++) {
+    await cb({ kind: 'topExt', index: 29 + i, r: 0, c: 1 + i });
   }
-  // 2) Left side (6 cells) – rows 1..6 at col 0
-  for (let r = 0; r < 6; r++) {
-    await cb({ kind: 'left', index: 8 + r, r: 1 + r, c: 0 });
+  // Row 1: Top row (7 cells)
+  for (let c = 0; c < 7; c++) {
+    await cb({ kind: 'top', index: c, r: 1, c });
   }
-  // 3) Center (spans 6x6) – starts at row 1, col 1
-  await cb({ kind: 'center', index: -1, r: 1, c: 1, rspan: 6, cspan: 6 });
-  // 4) Right side (6 cells) – rows 1..6 at col 7
-  for (let r = 0; r < 6; r++) {
-    await cb({ kind: 'right', index: 14 + r, r: 1 + r, c: 7 });
+  // Rows 2-6: Left, Center, Right
+  for (let r = 0; r < 5; r++) {
+    await cb({ kind: 'left', index: 7 + r, r: 2 + r, c: 0 });
   }
-  // 5) Bottom row (8 cells) – row 7
-  for (let c = 0; c < 8; c++) {
-    await cb({ kind: 'bottom', index: 20 + c, r: 7, c });
+  await cb({ kind: 'center', index: -1, r: 2, c: 1, rspan: 5, cspan: 5 });
+  for (let r = 0; r < 5; r++) {
+    await cb({ kind: 'right', index: 12 + r, r: 2 + r, c: 6 });
   }
-  // 6) Bottom extension (6 cells, centered) – row 8, cols 1...6
-  for (let i = 0; i < 6; i++) {
-    await cb({ kind: 'bottomExt', index: 28 + i, r: 8, c: 1 + i });
+  // Row 7: Bottom row (7 cells)
+  for (let c = 0; c < 7; c++) {
+    await cb({ kind: 'bottom', index: 17 + c, r: 7, c });
+  }
+  // Row 8: Bottom extension (5 cells centered: 1, 2, 3, 4, 5)
+  for (let i = 0; i < 5; i++) {
+    await cb({ kind: 'bottomExt', index: 24 + i, r: 8, c: 1 + i });
   }
 }
 

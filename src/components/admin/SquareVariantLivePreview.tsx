@@ -5,6 +5,16 @@ import { Order } from '@/types/admin';
 import { GridVariant } from '@/utils/gridVariantGenerator';
 import { Member } from '@/context/CollageContext';
 
+function sameMemberForSwap(
+  a: { id?: string; memberRollNumber?: string; name?: string },
+  b: { id?: string; memberRollNumber?: string; name?: string }
+): boolean {
+  if (a.id && b.id && a.id === b.id) return true;
+  if (a.memberRollNumber && b.memberRollNumber && a.memberRollNumber === b.memberRollNumber) return true;
+  if (a.name && b.name && a.name === b.name) return true;
+  return false;
+}
+
 /** 10th perimeter slot for 10-person orders (9 real border + 1 layout slot). Reuses a photo so no gray placeholder. */
 const SQUARE_BORDER_PAD_ID = '__square_border_layout_pad__';
 function squareBorderPadMember(fillFrom: Member): Member {
@@ -48,10 +58,10 @@ export const SquareVariantLivePreview: React.FC<SquareVariantLivePreviewProps> =
     return typeof roll === 'string' ? roll.trim() : '';
   }, [variant.centerMember]);
 
-  // Center is passed as activeMember → GridPreview sets previewMember. Border uses
-  // existingMembers only (no center in the list). Square templates square/k.tsx define
-  // exactly k perimeter cells (indices 0..k-1), so memberCount must be k = border count,
-  // not order.members.length (that would load one extra perimeter row and leave a hole).
+  // Match square/11.tsx: center = activeMember (previewMember). Border list has length N
+  // with the same linear indices as the editor so square/N.tsx loads (N = order size).
+  // At centerIndex, show the displaced member (who matches order.members[centerIndex] elsewhere)
+  // so the face is not duplicated on the perimeter — same idea as VariantRenderer.memberAt.
   const centerAsMember = useMemo<Member>(
     () => ({
       id: variant.centerMember.id,
@@ -68,42 +78,50 @@ export const SquareVariantLivePreview: React.FC<SquareVariantLivePreviewProps> =
     [variant.centerMember]
   );
 
-  const borderMembersOnly = useMemo<Member[]>(
-    () =>
-      variant.members
-        .filter((_, index) => index !== variant.centerIndex)
-        .map((member) => ({
-          id: member.id,
-          name: member.name,
-          photo: member.photo,
-          vote: (member.vote || 'square') as Member['vote'],
-          joinedAt: new Date(member.joinedAt),
-          memberRollNumber: member.memberRollNumber,
-          size: (member as any).size,
-          zoomLevel: member.zoomLevel,
-          crop: member.crop,
-          cropVersion: member.cropVersion ?? null,
-        })),
-    [variant.members, variant.centerIndex]
-  );
+  const toMember = (m: (typeof variant.members)[0]): Member => ({
+    id: m.id,
+    name: m.name,
+    photo: m.photo,
+    vote: (m.vote || 'square') as Member['vote'],
+    joinedAt: new Date(m.joinedAt),
+    memberRollNumber: m.memberRollNumber,
+    size: (m as any).size,
+    zoomLevel: m.zoomLevel,
+    crop: m.crop,
+    cropVersion: m.cropVersion ?? null,
+  });
+
+  const membersForSquareGrid = useMemo<Member[]>(() => {
+    const origAtTemplateCenter = order.members[variant.centerIndex];
+    const partnerIdx =
+      origAtTemplateCenter != null
+        ? variant.members.findIndex(
+            (m, j) => j !== variant.centerIndex && sameMemberForSwap(m, origAtTemplateCenter)
+          )
+        : -1;
+
+    return variant.members.map((m, i) => {
+      if (i !== variant.centerIndex) return toMember(m);
+      if (partnerIdx >= 0) return toMember(variant.members[partnerIdx]);
+      return toMember(m);
+    });
+  }, [order.members, variant.members, variant.centerIndex]);
 
   const squareGridMembers = useMemo(() => {
-    if (order.gridTemplate !== 'square') return borderMembersOnly;
-    // Total members 10 ⇒ 9 on border; pad to 10 so template matches symmetric 3+3 neck/hem (same as main grid preview).
-    // Reuse top-left border photo for the extra cell (only 9 people exist; avoids empty bottom-right).
-    if (order.members.length === 10 && borderMembersOnly.length === 9) {
-      const fill = borderMembersOnly[0];
-      return [...borderMembersOnly, squareBorderPadMember(fill)];
+    if (order.gridTemplate !== 'square') return membersForSquareGrid;
+    if (order.members.length === 10 && membersForSquareGrid.length === 9) {
+      const fill = membersForSquareGrid[0];
+      return [...membersForSquareGrid, squareBorderPadMember(fill)];
     }
-    return borderMembersOnly;
-  }, [order.gridTemplate, order.members.length, borderMembersOnly]);
+    return membersForSquareGrid;
+  }, [order.gridTemplate, order.members.length, membersForSquareGrid]);
 
   return (
     <GridProvider>
       <div className="relative inline-block bg-white">
         <GridPreview
           template="square"
-          memberCount={Math.max(1, squareGridMembers.length)}
+          memberCount={Math.max(1, order.members.length)}
           members={squareGridMembers}
           activeMember={centerAsMember}
           size={size}

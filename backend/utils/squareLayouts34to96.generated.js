@@ -6,30 +6,32 @@
 export function enumerate34() {
   const slots = [];
   
-  // 1) Top row (8 cells) – row 0
-  for (let c = 0; c < 8; c++) {
-    slots.push({ kind: 'top', index: c, r: 0, c });
+  // Row 0: Top extension (5 cells centered: 1, 2, 3, 4, 5)
+  for (let i = 0; i < 5; i++) {
+    slots.push({ kind: 'topExt', index: 29 + i, r: 0, c: 1 + i });
   }
-  // 2) Left side (6 cells) – rows 1..6 at col 0
-  for (let r = 0; r < 6; r++) {
-    slots.push({ kind: 'left', index: 8 + r, r: 1 + r, c: 0 });
+  // Row 1: Top row (7 cells)
+  for (let c = 0; c < 7; c++) {
+    slots.push({ kind: 'top', index: c, r: 1, c });
   }
-  // 3) Center (spans 6x6) – starts at row 1, col 1
-  slots.push({ kind: 'center', index: -1, r: 1, c: 1, rspan: 6, cspan: 6 });
-  // 4) Right side (6 cells) – rows 1..6 at col 7
-  for (let r = 0; r < 6; r++) {
-    slots.push({ kind: 'right', index: 14 + r, r: 1 + r, c: 7 });
+  // Rows 2-6: Left, Center, Right
+  for (let r = 0; r < 5; r++) {
+    slots.push({ kind: 'left', index: 7 + r, r: 2 + r, c: 0 });
   }
-  // 5) Bottom row (8 cells) – row 7
-  for (let c = 0; c < 8; c++) {
-    slots.push({ kind: 'bottom', index: 20 + c, r: 7, c });
+  slots.push({ kind: 'center', index: -1, r: 2, c: 1, rspan: 5, cspan: 5 });
+  for (let r = 0; r < 5; r++) {
+    slots.push({ kind: 'right', index: 12 + r, r: 2 + r, c: 6 });
   }
-  // 6) Bottom extension (6 cells, centered) – row 8, cols 1...6
-  for (let i = 0; i < 6; i++) {
-    slots.push({ kind: 'bottomExt', index: 28 + i, r: 8, c: 1 + i });
+  // Row 7: Bottom row (7 cells)
+  for (let c = 0; c < 7; c++) {
+    slots.push({ kind: 'bottom', index: 17 + c, r: 7, c });
+  }
+  // Row 8: Bottom extension (5 cells centered: 1, 2, 3, 4, 5)
+  for (let i = 0; i < 5; i++) {
+    slots.push({ kind: 'bottomExt', index: 24 + i, r: 8, c: 1 + i });
   }
 
-  return { slots, cols: 8, rows: 10 };
+  return { slots, cols: 7, rows: 9 };
 }
 
 export function enumerate35() {

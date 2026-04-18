@@ -832,7 +832,9 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
               );
             }
 
-            return order.members.length <= 23 ? (
+            // Same path as small grids (e.g. 11): capture the real square/N.tsx DOM via html2canvas.
+            // Canvas VariantRenderer uses layouts.ts slots and can diverge from square/34.tsx, etc.
+            return order.members.length <= 50 ? (
               <SquareVariantGridRenderer
                 key={`square-grid-${variant.id}-${index}-${currentRenderIndex}`}
                 order={order}

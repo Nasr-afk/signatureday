@@ -213,7 +213,7 @@ const GridBoard: React.FC<GridBoardProps> = ({ previewMember, existingMembers = 
     if (Object.keys(updates).length > 0) {
       setCellImages(prev => ({ ...prev, ...updates }));
     }
-  }, [existingMembers, centerEmptyDefault, setCellImages]);
+  }, [existingMembers, centerEmptyDefault, previewMember?.photo, setCellImages]);
 
   // Debug existing members and cell images
   useEffect(() => {

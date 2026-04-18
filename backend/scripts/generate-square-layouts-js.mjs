@@ -47,6 +47,7 @@ function gridDims(n) {
   if (n >= 75 && n <= 96) return { cols: 11, rows: 11 };
   if (n >= 57 && n <= 74) return { cols: 9, rows: 11 };
   if (n >= 51 && n <= 56) return { cols: 9, rows: 10 };
+  if (n === 34) return { cols: 7, rows: 9 };
   if (n >= 34 && n <= 50) return { cols: 8, rows: 10 };
   return { cols: 8, rows: 10 };
 }

@@ -10,8 +10,8 @@ interface OrderGridPreviewProps {
   gridType?: 'square' | 'hexagonal';
 }
 
-// Target pixel size for Cloudinary face-crop transforms (matches GridPreview "medium" size)
-const TARGET_PX = 224;
+// Target pixel size for high-fidelity previews (Retina/DPI aware)
+const TARGET_PX = 1024;
 
 const isCloudinaryUrl = (url: string): boolean =>
   typeof url === 'string' && url.includes('/image/upload');
@@ -19,7 +19,8 @@ const isCloudinaryUrl = (url: string): boolean =>
 const applyFaceCrop = (url: string, zoomLevel: number = 0.4): string => {
   if (!url || !isCloudinaryUrl(url)) return url;
   const zoom = typeof zoomLevel === 'number' && zoomLevel > 0 ? zoomLevel : 0.4;
-  const transform = `c_thumb,g_auto:face,z_${zoom},ar_1:1,w_${TARGET_PX},h_${TARGET_PX},q_auto,f_auto,dpr_auto`;
+  // Boost quality to q_100 for admin previews
+  const transform = `c_thumb,g_auto:face,z_${zoom},ar_1:1,w_${TARGET_PX},h_${TARGET_PX},q_100,f_auto,dpr_auto`;
   return url.replace('/image/upload/', `/image/upload/${transform}/`);
 };
 
@@ -51,7 +52,7 @@ export const OrderGridPreview: React.FC<OrderGridPreviewProps> = ({ order, gridT
           memberCount={order.members.length}
           svgPath={`./hexagon/${order.members.length}.svg`}
           existingMembers={convertedMembers}
-          size="medium"
+          size="xlarge"
         />
       ) : (
         <GridProvider>
@@ -59,7 +60,7 @@ export const OrderGridPreview: React.FC<OrderGridPreviewProps> = ({ order, gridT
             template={order.gridTemplate}
             memberCount={order.members.length}
             members={convertedMembers}
-            size="medium"
+            size="xlarge"
           />
         </GridProvider>
       )}

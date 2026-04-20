@@ -62,6 +62,27 @@ export async function enumerate45(cb: EnumerateCallback) {
   }
 }
 
+export async function enumerate10(cb: EnumerateCallback) {
+  // 1) Top row (3 cells) – row 0
+  for (let c = 0; c < 3; c++) {
+    await cb({ kind: 'top', index: c, r: 0, c: 1 + c });
+  }
+  // 2) Left side (2 cells) – rows 1..2 at col 0
+  for (let r = 0; r < 2; r++) {
+    await cb({ kind: 'left', index: 3 + r, r: 1 + r, c: 0 });
+  }
+  // 3) Center (spans 3x3) – starts at row 1, col 1
+  await cb({ kind: 'center', index: -1, r: 1, c: 1, rspan: 3, cspan: 3 });
+  // 4) Right side (2 cells) – rows 1..2 at col 4
+  for (let r = 0; r < 2; r++) {
+    await cb({ kind: 'right', index: 5 + r, r: 1 + r, c: 4 });
+  }
+  // 5) Bottom row (3 cells) – row 4
+  for (let c = 0; c < 3; c++) {
+    await cb({ kind: 'bottom', index: 7 + c, r: 4, c: 1 + c });
+  }
+}
+
 export async function enumerate12(cb: EnumerateCallback) {
   // 1) Top row (4 cells) – row 0
   for (let c = 0; c < 3; c++) {

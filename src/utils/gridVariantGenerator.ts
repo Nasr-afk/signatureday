@@ -151,6 +151,14 @@ export function getTemplateLayout(template: string, memberCount: number): Templa
   // For square templates, we need to match the exact layout logic
   if (template === 'square') {
     // These are the specific layouts used by the square templates
+    if (memberCount === 10 || memberCount === 11) {
+      return {
+        centerIndex: 5, // Use arbitrary middle index for variant generation
+        totalCells: 10,
+        gridDimensions: { cols: 5, rows: 5 },
+        description: '5x5 grid with 3x3 center cell'
+      };
+    }
     if (memberCount === 19 || memberCount === 20) {
       // Template 19: 6x7 grid with 4x5 center cell, border cells around it
       // 19 border cells + 1 center = 20 total, but center is not indexed

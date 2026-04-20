@@ -46,7 +46,7 @@ const sanitizeSegment = (value) =>
 
 export const buildMemberPhotoKey = ({ groupId, originalName }) => {
   const extMatch = String(originalName || '').match(/\.([a-zA-Z0-9]+)$/);
-  const ext = extMatch ? extMatch[1].toLowerCase() : 'jpg';
+  const ext = extMatch ? extMatch[1].toLowerCase() : 'png';
   const safeGroupId = sanitizeSegment(groupId) || 'group';
   const timestamp = Date.now();
   const random = Math.random().toString(36).slice(2, 10);

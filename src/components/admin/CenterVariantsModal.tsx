@@ -62,6 +62,7 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [downloadStatuses, setDownloadStatuses] = useState<Record<string, 'idle' | 'downloading' | 'success' | 'error'>>({});
   const [isBulkDownloading, setIsBulkDownloading] = useState(false);
+  const isBulkDownloadingRef = useRef(false);
 
   const uploadedImagesRef = useRef<Record<string, string>>({});
 
@@ -381,8 +382,8 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
     const uniqueIds = Array.from(new Set(variantIds));
     const toDownload = uniqueIds.filter(id => downloadStatuses[id] !== 'downloading');
 
-    if (toDownload.length === 0 || isBulkDownloading) {
-      if (isBulkDownloading) {
+    if (toDownload.length === 0 || isBulkDownloadingRef.current) {
+      if (isBulkDownloadingRef.current) {
         toast.info('A download process is already in progress');
       } else if (uniqueIds.length > 0) {
         toast.info('Selected variants are already being downloaded');
@@ -494,6 +495,7 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
         toast.error(`Failed to download ${baseFilename}`);
       } finally {
         if (isLast) {
+          isBulkDownloadingRef.current = false;
           setIsBulkDownloading(false);
           toast.success('Download process completed');
         }
@@ -503,13 +505,22 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
     if (toDownload.length === 1) {
       downloadImage(toDownload[0], true);
     } else {
+      isBulkDownloadingRef.current = true;
       setIsBulkDownloading(true);
       toast.info(`Starting download of ${toDownload.length} variants...`);
 
       toDownload.forEach((variantId, index) => {
         const delay = index === 0 ? 0 : index * 400; // Stagger to prevent browser blocking
         const isLastBatchItem = index === toDownload.length - 1;
-        setTimeout(() => downloadImage(variantId, isLastBatchItem), delay);
+        setTimeout(() => {
+          downloadImage(variantId, isLastBatchItem).catch(err => {
+            console.error('Download error:', err);
+            if (isLastBatchItem) {
+              isBulkDownloadingRef.current = false;
+              setIsBulkDownloading(false);
+            }
+          });
+        }, delay);
       });
     }
   };
@@ -665,10 +676,10 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
         {(() => {
           const layout = getTemplateLayout(order.gridTemplate, order.members.length);
           // Map known layouts to our template keys used by VariantRenderer
-          // 33 template (34/35 total cells including center) => '33'
-          // 45 template (75 total cells including center)   => '45'
-          const templateKey = layout && layout.totalCells === 19
-            ? '19'
+          const templateKey = layout && layout.totalCells === 10
+            ? '10'
+            : layout && layout.totalCells === 19
+              ? '19'
             : layout && layout.totalCells === 33
               ? '33'
               : layout && layout.totalCells === 34
@@ -835,8 +846,8 @@ export const CenterVariantsModal: React.FC<CenterVariantsModalProps> = ({
             // Same path as small grids (e.g. 11): capture the real square/N.tsx DOM via html2canvas.
             // Canvas VariantRenderer uses layouts.ts slots and can diverge from square/34.tsx, etc.
             return order.members.length <= 50 ? (
-              <SquareVariantGridRenderer
-                key={`square-grid-${variant.id}-${index}-${currentRenderIndex}`}
+                <SquareVariantGridRenderer
+                  key={`square-grid-final-${variant.id}-${index}-${currentRenderIndex}`}
                 order={order}
                 variant={variant}
                 onRendered={handleVariantRendered}

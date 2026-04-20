@@ -161,7 +161,7 @@ export const uploadMemberPhoto = async (req, res) => {
       result = await uploadBufferToS3({
         key,
         buffer: file.buffer,
-        contentType: file.mimetype || 'image/jpeg',
+        contentType: file.mimetype || 'image/png',
       });
     } catch (error) {
       const isAccessDenied = error?.Code === 'AccessDenied' || error?.name === 'AccessDenied';
@@ -230,13 +230,13 @@ export const previewMemberPhoto = async (req, res) => {
       return res.status(400).json({ message: `Failed to fetch source image: ${response.status}` });
     }
 
-    const contentType = response.headers.get('content-type') || 'image/jpeg';
     const baseBuffer = Buffer.from(await response.arrayBuffer());
     const outputBuffer = crop
       ? await cropBufferToTarget(baseBuffer, width, height, crop)
-      : await sharp(baseBuffer).rotate().toBuffer();
+      : await sharp(baseBuffer).rotate().png().toBuffer();
 
-    res.setHeader('Content-Type', contentType.includes('png') ? 'image/png' : 'image/jpeg');
+    // Always serve lossless PNG for final preview fidelity.
+    res.setHeader('Content-Type', 'image/png');
     res.setHeader('Cache-Control', 'public, max-age=300');
     return res.send(outputBuffer);
   } catch (error) {

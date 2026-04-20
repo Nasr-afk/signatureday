@@ -248,90 +248,35 @@ const GridBoard: React.FC<GridBoardProps> = ({ previewMember, existingMembers = 
     }
 
     try {
-      await downloadImage('template-45.png', {
-        cols: 8,
-        rows: 9, // Increased to include both top extension rows and both bottom extension rows
-        // Target physical size for print within requested ranges
-        targetWidthIn: 8,
-        targetHeightIn: 13.5,
+      await downloadImage('square-10.png', {
+        cols: 5,
+        rows: 5,
+        targetWidthIn: 10,
+        targetHeightIn: 10,
         dpi: 300,
         desiredGapPx: 4,
-        draw: async ({ drawKey, ctx, width, height }) => {
-          // Calculate cell dimensions
-          const cellWidth = width / 8;
-          const cellHeight = height / 8;
-          
-          // Constants for layout
-          const extensionCells = 8;
-          const endCol = 3.5;  // For centered cells
-
-          // 1. Draw first top extension row (8 cells)
-          // await Promise.all(Array.from({ length: extensionCells }, (_, i) => 
-          //   drawKey(
-          //     cid('topExt-most', -1, i + 2),
-          //     0,  // First row
-          //     0 + i,
-          //     1,
-          //     1
-          //   )
-          // ));
-
-          // 2. Draw second top extension row (8 cells)
-          // await Promise.all(Array.from({ length: extensionCells }, (_, i) => 
-          //   drawKey(
-          //     cid('topExt', -1, i + 2),
-          //     1,  // Second row
-          //     i,
-          //     1,
-          //     1
-          //   )
-          // ));
-
-          // 3. Draw main top row (8 cells)
-          for (let c = 0; c < 8; c++) {
-            await drawKey(cid('top', 0, c), 0, c);
+        draw: async ({ drawKey }) => {
+          // 1. Top row (3 cells centered) - Row 0, Cols 1, 2, 3
+          for (let c = 0; c < 3; c++) {
+            await drawKey(cid('top', 0, c), 0, 1 + c);
           }
 
-          // 4. Draw left side (6 cells)
-          for (let r = 1; r <= 6; r++) {
-            await drawKey(cid('left', r, 0), r + 0, 0);
+          // 2. Middle rows: Left border (Rows 1, 2), Right border (Rows 1, 2), Center (Rows 1-3)
+          for (let r = 0; r < 2; r++) {
+            // Left border: Row 1..2, Col 0
+            await drawKey(cid('left', r + 1, 0), r + 1, 0);
+            
+            // Right border: Row 1..2, Col 4
+            await drawKey(cid('right', r + 1, 4), r + 1, 4);
           }
 
-          // 5. Draw center cell (spans 6x6)
-          await drawKey(cid('center', 0, 0), 1, 1, 6, 6);
+          // 3. Center cell: Row 1, Col 1, spans 3x3 (visible in Row 1, 2, 3)
+          await drawKey(cid('center', 0, 0), 1, 1, 3, 3);
 
-          // 6. Draw right side (6 cells)
-          for (let r = 1; r <= 6; r++) {
-            await drawKey(cid('right', r, 7), r + 0, 7);
+          // 4. Bottom row (3 cells centered) - Row 4, Cols 1, 2, 3
+          for (let c = 0; c < 3; c++) {
+            await drawKey(cid('bottom', 4, c + 1), 4, 1 + c);
           }
-
-          // 7. Draw bottom row (8 cells)
-          const bottomRow = 7;
-          for (let c = 0; c < 8; c++) {
-            await drawKey(cid('bottom', 9, c), bottomRow, c, 1, 1);
-          }
-
-          // 8. Draw first bottom extension row (8 cells)
-          await Promise.all(Array.from({ length: extensionCells }, (_, i) => 
-            drawKey(
-              cid('bottom-extension', -1, i + 2),
-              8,  // First bottom extension row
-              1.5+i,
-              1,
-              1
-            )
-          ));
-
-          // 9. Draw second bottom extension row (3 cells centered)
-          // await Promise.all(Array.from({ length: 3 }, (_, i) => 
-          //   drawKey(
-          //     cid('bottom-most-extension', -1, i + 2),
-          //     9,  // Second bottom extension row
-          //     2.5 + i,  // More centered for 3 cells
-          //     1,
-          //     1
-          //   )
-          // ));
         },
       });
       toast.success('Template downloaded successfully!');

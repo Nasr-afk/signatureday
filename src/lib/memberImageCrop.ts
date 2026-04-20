@@ -86,7 +86,7 @@ export const renderMemberCropDataUrl = async ({
   height: number;
 }) => {
   const canvas = await drawMemberCropToCanvas({ src, crop, width, height });
-  return canvas.toDataURL('image/jpeg', 0.92);
+  return canvas.toDataURL('image/png');
 };
 
 export const buildMemberCropPreviewUrl = ({
@@ -109,4 +109,72 @@ export const buildMemberCropPreviewUrl = ({
   url.searchParams.set('w', String(width));
   url.searchParams.set('h', String(height));
   return url.toString();
+};
+
+export const computeBaseDimensions = (imageAspect: number, frameAspect: number, width: number, height: number) => {
+  let baseWidth = width;
+  let baseHeight = height;
+
+  if (imageAspect > frameAspect) {
+    baseHeight = height;
+    baseWidth = height * imageAspect;
+  } else {
+    baseWidth = width;
+    baseHeight = width / imageAspect;
+  }
+
+  return { baseWidth, baseHeight };
+};
+
+export const convertEasyCropToMemberCrop = ({
+  crop,
+  zoom,
+  imageDimensions,
+  containerDimensions,
+}: {
+  crop: { x: number; y: number };
+  zoom: number;
+  imageDimensions: { width: number; height: number };
+  containerDimensions: { width: number; height: number };
+}): MemberCrop => {
+  const imageAspect = imageDimensions.width / imageDimensions.height;
+  const containerAspect = containerDimensions.width / containerDimensions.height;
+  const { baseWidth, baseHeight } = computeBaseDimensions(imageAspect, containerAspect, containerDimensions.width, containerDimensions.height);
+
+  const drawWidth = baseWidth * zoom;
+  const drawHeight = baseHeight * zoom;
+
+  const maxOffsetX = Math.max(0, drawWidth - containerDimensions.width) / 2;
+  const maxOffsetY = Math.max(0, drawHeight - containerDimensions.height) / 2;
+
+  return {
+    x: maxOffsetX > 0 ? clamp(-crop.x / maxOffsetX, -1, 1) : 0,
+    y: maxOffsetY > 0 ? clamp(-crop.y / maxOffsetY, -1, 1) : 0,
+    scale: zoom,
+  };
+};
+
+export const convertMemberCropToEasyCrop = ({
+  memberCrop,
+  imageDimensions,
+  containerDimensions,
+}: {
+  memberCrop: MemberCrop;
+  imageDimensions: { width: number; height: number };
+  containerDimensions: { width: number; height: number };
+}): { x: number; y: number } => {
+  const imageAspect = imageDimensions.width / imageDimensions.height;
+  const containerAspect = containerDimensions.width / containerDimensions.height;
+  const { baseWidth, baseHeight } = computeBaseDimensions(imageAspect, containerAspect, containerDimensions.width, containerDimensions.height);
+
+  const drawWidth = baseWidth * memberCrop.scale;
+  const drawHeight = baseHeight * memberCrop.scale;
+
+  const maxOffsetX = Math.max(0, drawWidth - containerDimensions.width) / 2;
+  const maxOffsetY = Math.max(0, drawHeight - containerDimensions.height) / 2;
+
+  return {
+    x: -memberCrop.x * maxOffsetX,
+    y: -memberCrop.y * maxOffsetY,
+  };
 };

@@ -91,24 +91,25 @@ const GridBoard: React.FC<GridBoardProps> = ({ previewMember, existingMembers = 
   // used in both preview and download so we can seed GridContext correctly
   const getKeysForIndex = (index: number): string[] => {
     const keys: string[] = [];
-    // Top row 0-7
-    if (index >= 0 && index <= 1) {
-      keys.push(cid('top', 0, index));
+    // 5x5 Grid (10 border slots)
+    // Top row (3 slots): indices 0, 1, 2
+    if (index >= 0 && index <= 2) {
+      keys.push(cid('top', 0, index + 1)); // col 1, 2, 3
       return keys;
     }
-    // Left side 8-13 (rows 1..6)
-    if (index >= 2 && index <= 4) {
-      keys.push(cid('left', index - 1, 0));
+    // Left side (2 slots): indices 3, 4
+    if (index >= 3 && index <= 4) {
+      keys.push(cid('left', index - 2, 0)); // row 1, 2
       return keys;
     }
-    // Right side 14-19 (rows 1..6)
-    if (index >= 5 && index <= 7) {
-      keys.push(cid('right', index - 4, 4));
+    // Right side (2 slots): indices 5, 6
+    if (index >= 5 && index <= 6) {
+      keys.push(cid('right', index - 4, 4)); // row 1, 2
       return keys;
     }
-    // Bottom row 18-25 (row 9, cols 0..7)
-    if (index >= 8 && index <= 10) {
-      keys.push(cid('bottom', 4, index - 7));
+    // Bottom row (3 slots): indices 7, 8, 9
+    if (index >= 7 && index <= 9) {
+      keys.push(cid('bottom', 4, index - 6)); // col 1, 2, 3
       return keys;
     }
    
@@ -126,17 +127,13 @@ const GridBoard: React.FC<GridBoardProps> = ({ previewMember, existingMembers = 
     const [row, col] = position.split('-').map(Number);
     
     if (section === 'top') {
-      // Top row: 0-1
-      return col;
+      return col - 1; // 0, 1, 2
     } else if (section === 'left') {
-      // Left side: 2-4
-      return 2 + (row - 1);
+      return 2 + row; // 3, 4
     } else if (section === 'right') {
-      // Right side: 14-19
-      return 5 + (row - 1);
+      return 4 + row; // 5, 6
     } else if (section === 'bottom') {
-      // Bottom keys use col 1..3 (see JSX: colIndex + 1). getKeysForIndex maps 8..10 → col index-7.
-      return 7 + col;
+      return 6 + col; // 7, 8, 9
     }
     return -1;
   };
@@ -251,90 +248,38 @@ const GridBoard: React.FC<GridBoardProps> = ({ previewMember, existingMembers = 
     }
 
     try {
-      await downloadImage('template-45.png', {
-        cols: 8,
-        rows: 9, // Increased to include both top extension rows and both bottom extension rows
-        // Target physical size for print within requested ranges
-        targetWidthIn: 8,
-        targetHeightIn: 13.5,
+      await downloadImage('template-11-square.png', {
+        cols: 5,
+        rows: 5,
+        targetWidthIn: 8.5,
+        targetHeightIn: 11.5,
         dpi: 300,
         desiredGapPx: 4,
-        draw: async ({ drawKey, ctx, width, height }) => {
-          // Calculate cell dimensions
-          const cellWidth = width / 8;
-          const cellHeight = height / 8;
+        draw: async ({ drawKey }) => {
+          // 5x5 Grid Logic (10 slots + 3x3 center)
           
-          // Constants for layout
-          const extensionCells = 8;
-          const endCol = 3.5;  // For centered cells
-
-          // 1. Draw first top extension row (8 cells)
-          // await Promise.all(Array.from({ length: extensionCells }, (_, i) => 
-          //   drawKey(
-          //     cid('topExt-most', -1, i + 2),
-          //     0,  // First row
-          //     0 + i,
-          //     1,
-          //     1
-          //   )
-          // ));
-
-          // 2. Draw second top extension row (8 cells)
-          // await Promise.all(Array.from({ length: extensionCells }, (_, i) => 
-          //   drawKey(
-          //     cid('topExt', -1, i + 2),
-          //     1,  // Second row
-          //     i,
-          //     1,
-          //     1
-          //   )
-          // ));
-
-          // 3. Draw main top row (8 cells)
-          for (let c = 0; c < 8; c++) {
+          // 1. Top row (3 cells: col 1,2,3)
+          for (let c = 1; c <= 3; c++) {
             await drawKey(cid('top', 0, c), 0, c);
           }
 
-          // 4. Draw left side (6 cells)
-          for (let r = 1; r <= 6; r++) {
-            await drawKey(cid('left', r, 0), r + 0, 0);
+          // 2. Left side (2 cells: row 1,2)
+          for (let r = 1; r <= 2; r++) {
+            await drawKey(cid('left', r, 0), r, 0);
           }
 
-          // 5. Draw center cell (spans 6x6)
-          await drawKey(cid('center', 0, 0), 1, 1, 6, 6);
+          // 3. Center cell (spans 3x3)
+          await drawKey(cid('center', 0, 0), 1, 1, 3, 3);
 
-          // 6. Draw right side (6 cells)
-          for (let r = 1; r <= 6; r++) {
-            await drawKey(cid('right', r, 7), r + 0, 7);
+          // 4. Right side (2 cells: row 1,2)
+          for (let r = 1; r <= 2; r++) {
+            await drawKey(cid('right', r, 4), r, 4);
           }
 
-          // 7. Draw bottom row (8 cells)
-          const bottomRow = 7;
-          for (let c = 0; c < 8; c++) {
-            await drawKey(cid('bottom', 9, c), bottomRow, c, 1, 1);
+          // 5. Bottom row (3 cells: col 1,2,3)
+          for (let c = 1; c <= 3; c++) {
+            await drawKey(cid('bottom', 4, c), 4, c);
           }
-
-          // 8. Draw first bottom extension row (8 cells)
-          await Promise.all(Array.from({ length: extensionCells }, (_, i) => 
-            drawKey(
-              cid('bottom-extension', -1, i + 2),
-              8,  // First bottom extension row
-              1.5+i,
-              1,
-              1
-            )
-          ));
-
-          // 9. Draw second bottom extension row (3 cells centered)
-          // await Promise.all(Array.from({ length: 3 }, (_, i) => 
-          //   drawKey(
-          //     cid('bottom-most-extension', -1, i + 2),
-          //     9,  // Second bottom extension row
-          //     2.5 + i,  // More centered for 3 cells
-          //     1,
-          //     1
-          //   )
-          // ));
         },
       });
       toast.success('Template downloaded successfully!');

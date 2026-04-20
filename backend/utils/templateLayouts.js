@@ -32,6 +32,32 @@ export function enumerate12() {
 }
 
 /**
+ * Enumerate layout for 10-member template (5x5 grid)
+ */
+export function enumerate10() {
+  const slots = [];
+  // Top row (3 cells, centered)
+  for (let c = 0; c < 3; c++) {
+    slots.push({ kind: 'top', index: c, r: 0, c: 1 + c, rspan: 1, cspan: 1 });
+  }
+  // Left side (2 cells)
+  for (let r = 0; r < 2; r++) {
+    slots.push({ kind: 'left', index: 3 + r, r: 1 + r, c: 0, rspan: 1, cspan: 1 });
+  }
+  // Center (3x3 span, starts row 1)
+  slots.push({ kind: 'center', index: -1, r: 1, c: 1, rspan: 3, cspan: 3 });
+  // Right side (2 cells)
+  for (let r = 0; r < 2; r++) {
+    slots.push({ kind: 'right', index: 5 + r, r: 1 + r, c: 4, rspan: 1, cspan: 1 });
+  }
+  // Bottom row (3 cells, centered)
+  for (let c = 0; c < 3; c++) {
+    slots.push({ kind: 'bottom', index: 7 + c, r: 4, c: 1 + c, rspan: 1, cspan: 1 });
+  }
+  return { slots, cols: 5, rows: 5 };
+}
+
+/**
  * Enumerate layout for 18-member template
  */
 export function enumerate18() {
@@ -189,6 +215,8 @@ export function getLayoutForMemberCount(memberCount) {
     13: enumerate12, // Use 12 layout
     14: enumerate12,
     15: enumerate12,
+    10: enumerate10,
+    11: enumerate10,
     16: enumerate18, // Use 18 layout for 16-17
     17: enumerate18,
     18: enumerate18,

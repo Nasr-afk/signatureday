@@ -76,7 +76,7 @@ export const cropBufferToTarget = async (inputBuffer, targetWidth, targetHeight,
       .resize(targetWidth, targetHeight, {
         fit: 'fill',
       })
-      .jpeg({ quality: 90 })
+      .png()
       .toBuffer();
   } catch (error) {
     console.warn('[MemberCrop] Failed to crop image buffer:', error.message);

@@ -141,11 +141,11 @@ export const GridPreview: React.FC<GridPreviewProps> = ({
       return Math.round(imageTargetPxOverride);
     }
     switch (size) {
-      case 'small': return 160;
-      case 'medium': return 224;
-      case 'xlarge': return 352;
+      case 'small': return 320;
+      case 'medium': return 512;
+      case 'xlarge': return 1024; // Full detail for large previews
       case 'large':
-      default: return 288;
+      default: return 640;
     }
   }, [size, imageTargetPxOverride]);
 
@@ -153,7 +153,8 @@ export const GridPreview: React.FC<GridPreviewProps> = ({
   const getCloudTransform = React.useCallback(
     (zoomLevel?: number) => {
       const zoom = typeof zoomLevel === 'number' ? zoomLevel : 0.4;
-      return `c_thumb,g_auto:face,z_${zoom},ar_1:1,w_${targetPx},h_${targetPx},q_auto,f_auto,dpr_auto`;
+      // Boost quality to q_100 for maximum fidelity
+      return `c_thumb,g_auto:face,z_${zoom},ar_1:1,w_${targetPx},h_${targetPx},q_100,f_auto,dpr_auto`;
     },
     [targetPx]
   );

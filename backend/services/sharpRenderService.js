@@ -70,8 +70,9 @@ const applyFaceCropTransformation = (url, targetWidth, targetHeight, zoomLevel =
   if (cloudinaryMatch) {
     const [, baseUrl, imagePath] = cloudinaryMatch;
     const zoom = typeof zoomLevel === 'number' ? zoomLevel : 0.4;
-    // Match frontend GridPreview: g_auto:face for subject-aware face detection, z for member zoom
-    const transformation = `c_thumb,g_auto:face,z_${zoom},ar_1:1,w_${targetWidth},h_${targetHeight},f_auto,q_auto`;
+    // Boost quality to q_100 and remove f_auto to ensure maximum fidelity.
+    // Sharp will handle the final formatting to PNG.
+    const transformation = `c_thumb,g_auto:face,z_${zoom},ar_1:1,w_${targetWidth},h_${targetHeight},q_100`;
     return `${baseUrl}image/upload/${transformation}/${imagePath.replace(/^v\d+\//, '')}`;
   }
 
@@ -170,9 +171,9 @@ const processImage = async (imageBuffer, targetWidth, targetHeight) => {
 
 /**
  * Fetch multiple images concurrently with rate limiting
- * Applies face-crop for each image
+ * Takes a map of memberId -> { width, height } for smart resolution fetching
  */
-const fetchImagesWithRateLimit = async (members, cellWidth, cellHeight, maxConcurrent = MAX_CONCURRENT_FETCHES) => {
+const fetchImagesWithRateLimit = async (members, memberDimensionsMap, maxConcurrent = MAX_CONCURRENT_FETCHES) => {
   const results = new Map();
   const queue = [...members];
 
@@ -181,7 +182,9 @@ const fetchImagesWithRateLimit = async (members, cellWidth, cellHeight, maxConcu
 
     const member = queue.shift();
     const memberId = member.id || member.memberRollNumber || `member-${members.indexOf(member)}`;
-    const buffer = await fetchImageBuffer(member, cellWidth, cellHeight);
+    const dims = memberDimensionsMap.get(memberId) || { width: 400, height: 400 };
+    
+    const buffer = await fetchImageBuffer(member, Math.round(dims.width), Math.round(dims.height));
     results.set(memberId, buffer);
 
     // Process next in queue
@@ -478,32 +481,76 @@ const processRenderJob = async (orderId, order, statusId) => {
     // Delete existing variation templates for this order (for re-renders)
     await VariationTemplate.deleteMany({ orderId });
 
-    // ── Pre-fetch square member images ────────────────────────────────────────
-    const squareCanvasConfig = getCanvasConfig(order.members.length);
-    const layout = getLayoutForMemberCount(order.members.length);
-    const cellPositions = calculateCellPositions(layout, squareCanvasConfig.width, squareCanvasConfig.height, 2);
-    const sampleCell = cellPositions.find(c => c.kind !== 'center') || cellPositions[0];
-    const cellWidth = Math.round(sampleCell.width);
-    const cellHeight = Math.round(sampleCell.height);
+    // ── Setup Layout and Canvas Configs ──────────────────────────────────────
+    const memberCount = order.members.length;
+    const canvasConfig = getCanvasConfig(memberCount);
+    const layout = getLayoutForMemberCount(memberCount);
+    const cellPositions = calculateCellPositions(layout, canvasConfig.width, canvasConfig.height, 2);
 
-    console.log(`[SharpRender] Fetching ${order.members.length} square member images (${cellWidth}×${cellHeight})...`);
-    const imageBuffersMap = await fetchImagesWithRateLimit(order.members, cellWidth, cellHeight);
+    // ── Pre-fetch square member images ────────────────────────────────────────
+    console.log(`[SharpRender] Calculating required resolutions for ${memberCount} members...`);
+    const memberDimensionsMap = new Map();
+    
+    // Default dimensions for border members
+    const borderCell = cellPositions.find(c => c.kind !== 'center') || cellPositions[0];
+    const defaultW = borderCell.width;
+    const defaultH = borderCell.height;
+    
+    for (const m of order.members) {
+      const mid = m.id || m.memberRollNumber;
+      if (mid) {
+        memberDimensionsMap.set(String(mid), { width: defaultW, height: defaultH });
+      }
+    }
+    
+    // Boost resolution for center members in each variant
+    for (const variant of allVariants) {
+      if (variant.gridType === 'square') {
+        const centerId = String(variant.centerMember.id || variant.centerMember.memberRollNumber);
+        const centerCell = cellPositions.find(c => c.kind === 'center') || borderCell;
+        
+        // We take the maximum needed size across all variants this member occupies the center in
+        const current = memberDimensionsMap.get(centerId) || { width: 0, height: 0 };
+        memberDimensionsMap.set(centerId, {
+          width: Math.max(current.width, centerCell.width),
+          height: Math.max(current.height, centerCell.height)
+        });
+      }
+    }
+
+    console.log(`[SharpRender] Fetching images with smart resolution...`);
+    const imageBuffersMap = await fetchImagesWithRateLimit(order.members, memberDimensionsMap);
     console.log(`[SharpRender] Fetched ${imageBuffersMap.size} square images`);
 
     // ── Pre-fetch hex member images at actual hex slot proportions ─────────────
-    // The hex slots have a different aspect ratio than square cells, so fetching
-    // at square-cell dimensions then cover-cropping over-tightens the face.
-    // Instead, fetch at a square size = max(hexBorderSlotW, hexBorderSlotH) so
-    // the ar_1:1 Cloudinary image fills the slot with minimal additional Sharp
-    // cropping — matching what the admin preview (OrderGridPreview) shows.
     let hexImageBuffersMap = imageBuffersMap;
     if (hexVariants.length > 0) {
       try {
-        const hexBorderDims = await getHexCellDimensions(order.members.length);
-        // Use the larger dimension so the square face-crop covers the slot correctly
-        const hexFetchPx = Math.max(hexBorderDims.width, hexBorderDims.height, 200);
-        console.log(`[SharpRender] Fetching ${order.members.length} hex member images at ${hexFetchPx}×${hexFetchPx} (hex border slot: ${hexBorderDims.width}×${hexBorderDims.height})...`);
-        hexImageBuffersMap = await fetchImagesWithRateLimit(order.members, hexFetchPx, hexFetchPx);
+        console.log(`[SharpRender] Calculating hex dimensions...`);
+        const hexData = await parseHexagonSvg(order.members.length);
+        const hexMemberDimensionsMap = new Map();
+        
+        if (hexData) {
+          const cfg = getHexCanvasConfig(order.members.length);
+          const margin = 20;
+          const uniformScale = Math.min((cfg.width - margin * 2) / hexData.viewBox.width, (cfg.height - margin * 2) / hexData.viewBox.height);
+          
+          for (const m of order.members) {
+            const mid = m.id || m.memberRollNumber;
+            if (!mid) continue;
+            const midStr = String(mid);
+            // Find if this member is center in any hex variant
+            const isCenterInAny = hexVariants.some(v => String(v.centerMember.id || v.centerMember.memberRollNumber) === midStr);
+            const slot = hexData.slots.find(s => (isCenterInAny ? s.isCenter : !s.isCenter)) || hexData.slots[0];
+            
+            const w = Math.round(slot.bbox.width * uniformScale);
+            const h = Math.round(slot.bbox.height * uniformScale);
+            hexMemberDimensionsMap.set(midStr, { width: w, height: h });
+          }
+        }
+
+        console.log(`[SharpRender] Fetching hex images with smart resolution...`);
+        hexImageBuffersMap = await fetchImagesWithRateLimit(order.members, hexMemberDimensionsMap);
         console.log(`[SharpRender] Fetched ${hexImageBuffersMap.size} hex images`);
       } catch (hexFetchErr) {
         console.warn('[SharpRender] Could not fetch hex-specific images, falling back to square map:', hexFetchErr.message);
@@ -541,7 +588,7 @@ const processRenderJob = async (orderId, order, statusId) => {
             );
           } else {
             imageBuffer = await withTimeout(
-              renderVariantWithSharp(order, variant, imageBuffersMap, squareCanvasConfig),
+              renderVariantWithSharp(order, variant, imageBuffersMap, canvasConfig),
               VARIANT_STEP_TIMEOUT_MS,
               `renderVariantWithSharp(${variantId})`
             );

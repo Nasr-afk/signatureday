@@ -62,10 +62,11 @@ const JoinGroup = () => {
   // Template switching hooks MUST run before any early returns (Rules of Hooks)
   const totalMembersForTemplates = group?.totalMembers ?? 0;
   const gridTemplateForTemplates = group?.gridTemplate ?? 'square';
-  const availableTemplates = React.useMemo(
-    () => getAvailableTemplates(totalMembersForTemplates),
-    [totalMembersForTemplates]
-  );
+  const availableTemplates = React.useMemo(() => {
+    const templates = getAvailableTemplates(totalMembersForTemplates);
+    if (!group?.layoutMode || group.layoutMode === 'voting') return templates;
+    return templates.filter(t => t.type === group.layoutMode);
+  }, [totalMembersForTemplates, group?.layoutMode]);
   const [currentTemplateIndex, setCurrentTemplateIndex] = React.useState(0);
   React.useEffect(() => {
     setCurrentTemplateIndex((prev) => {

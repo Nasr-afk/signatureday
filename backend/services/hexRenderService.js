@@ -22,7 +22,7 @@ const __dirname = path.dirname(__filename);
 
 const HEXAGON_SVG_DIR = path.resolve(__dirname, '../../src/components/hexagon');
 
-const MAX_CONCURRENT_FETCHES = 5;
+const MAX_CONCURRENT_FETCHES = 15;
 const IMAGE_FETCH_TIMEOUT_MS = 30000;
 
 // Keep hex output dimensions aligned with square renderer for downloads/print.
@@ -31,7 +31,8 @@ const OUTPUT_CONFIG = {
     // 8.5" × 11" @ 300 DPI
     small: { width: 2550, height: 3300 },
     large: { width: 2550, height: 3300 },
-    format: 'png'
+    format: 'png',
+    quality: 100 // Hint for PNG/WebP (though PNG is lossless)
 };
 
 // ─── Matrix helpers ──────────────────────────────────────────────────────────
@@ -257,16 +258,18 @@ function vertexStats(pts) {
 }
 
 // ─── Image fetching ───────────────────────────────────────────────────────────
-
+/**
+ * Apply Cloudinary face-crop transformation to URL
+ */
 const applyFaceCropTransformation = (url, tw, th, zoomLevel = 0.4) => {
     if (!url || url.startsWith('data:')) return url;
-    const match = url.match(/^(https?:\/\/res\.cloudinary\.com\/[^\/]+\/)(?:image\/upload\/)?(.*)$/);
-    if (!match) return url;
-    const [, base, imgPath] = match;
+    const m = url.match(/^(https?:\/\/res\.cloudinary\.com\/[^\/]+\/)(?:image\/upload\/)?(.*)$/);
+    if (!m) return url;
+    const [, base, imgPath] = m;
     const zoom = typeof zoomLevel === 'number' ? zoomLevel : 0.4;
-    return `${base}image/upload/c_thumb,g_auto:face,z_${zoom},ar_1:1,w_${tw},h_${th},f_auto,q_auto/${imgPath.replace(/^v\d+\//, '')}`;
+    // Boost quality to q_100 and remove f_auto for max fidelity.
+    return `${base}image/upload/c_thumb,g_auto:face,z_${zoom},ar_1:1,w_${tw},h_${th},q_100/${imgPath.replace(/^v\d+\//, '')}`;
 };
-
 const fetchImageBuffer = async (member, tw = 400, th = 500, timeout = IMAGE_FETCH_TIMEOUT_MS) => {
     const url = member?.photo;
     if (!url) return null;
@@ -304,7 +307,11 @@ const createPlaceholder = async (w, h) => {
     return sharp(Buffer.from(svg)).png().toBuffer();
 };
 
-export const fetchImagesWithRateLimit = async (members, cw, ch, maxConcurrent = MAX_CONCURRENT_FETCHES) => {
+/**
+ * Fetch multiple images concurrently with rate limiting
+ * Takes a map of memberId -> { width, height } for smart resolution fetching
+ */
+export const fetchImagesWithRateLimit = async (members, memberDimensionsMap, maxConcurrent = MAX_CONCURRENT_FETCHES) => {
     const results = new Map();
     const queue = [...members];
 
@@ -312,7 +319,9 @@ export const fetchImagesWithRateLimit = async (members, cw, ch, maxConcurrent = 
         if (!queue.length) return;
         const member = queue.shift();
         const id = member.id || member.memberRollNumber || `member-${members.indexOf(member)}`;
-        results.set(id, await fetchImageBuffer(member, cw, ch));
+        const dims = memberDimensionsMap.get(id) || { width: 400, height: 400 };
+        
+        results.set(id, await fetchImageBuffer(member, Math.round(dims.width), Math.round(dims.height)));
         if (queue.length) await processNext();
     };
 

@@ -200,30 +200,17 @@ const fetchImagesWithRateLimit = async (members, cellWidth, cellHeight, maxConcu
   return results;
 };
 
-const sameMemberForSwap = (a, b) => {
-  if (!a || !b) return false;
-  if (a.id != null && b.id != null && String(a.id) === String(b.id)) return true;
-  if (a.memberRollNumber && b.memberRollNumber && String(a.memberRollNumber) === String(b.memberRollNumber)) {
-    return true;
-  }
-  if (a.name && b.name && String(a.name).trim() === String(b.name).trim()) return true;
-  return false;
-};
-
 /**
- * Border slot at centerIndex still uses that linear index in the layout enumerator,
- * but after a center swap variant.members[centerIndex] is the new center face.
- * Use the displaced member (matches order.members[centerIndex] at another index).
+ * Each surrounding slot maps directly to its index in variant.members.
+ * After the swap in generateGridVariants, variant.members[centerIndex] = the center
+ * member, so the surrounding slot at centerIndex shows the center member's photo once
+ * (satisfying "center photo appears in a surrounding cell").
+ * The displaced member sits at its swapped position and appears exactly once.
+ * Result: no surrounding photo repeats, center photo appears once in surrounding cells.
  */
-const memberForBorderSlot = (order, variant, memberIndex) => {
+const memberForBorderSlot = (variant, memberIndex) => {
   if (memberIndex < 0 || memberIndex >= variant.members.length) return null;
-  if (memberIndex !== variant.centerIndex) return variant.members[memberIndex];
-  const orig = order.members[variant.centerIndex];
-  if (!orig) return variant.members[memberIndex];
-  const partnerIdx = variant.members.findIndex(
-    (m, j) => j !== variant.centerIndex && m && sameMemberForSwap(m, orig)
-  );
-  return partnerIdx >= 0 ? variant.members[partnerIdx] : variant.members[memberIndex];
+  return variant.members[memberIndex];
 };
 
 /**
@@ -260,9 +247,9 @@ const renderVariantWithSharp = async (order, variant, imageBuffersMap, canvasCon
       memberId = centerMember.id || centerMember.memberRollNumber;
       imageBuffer = imageBuffersMap.get(memberId);
     } else {
-      // Border cell — same index rules as frontend VariantRenderer (displaced at centerIndex)
+      // Border cell — direct lookup: variant.members[index] after swap
       const memberIndex = cell.index;
-      const member = memberForBorderSlot(order, variant, memberIndex);
+      const member = memberForBorderSlot(variant, memberIndex);
       if (member) {
         memberId = member.id || member.memberRollNumber || `member-${memberIndex}`;
         imageBuffer = imageBuffersMap.get(memberId);

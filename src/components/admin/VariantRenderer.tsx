@@ -401,28 +401,14 @@ export const VariantRenderer: React.FC<VariantRendererProps> = ({
           });
         };
 
-        const sameMemberForSwap = (
-          a: { id?: string; memberRollNumber?: string; name?: string },
-          b: { id?: string; memberRollNumber?: string; name?: string }
-        ) => {
-          if (a.id && b.id && a.id === b.id) return true;
-          if (a.memberRollNumber && b.memberRollNumber && a.memberRollNumber === b.memberRollNumber) return true;
-          if (a.name && b.name && a.name === b.name) return true;
-          return false;
-        };
-
-        // Perimeter slot at centerIndex still maps to that array index in layout enumerators,
-        // but after a center swap it must show the displaced member (original occupant of that
-        // slot from the order), not the center face twice.
-        const memberAt = (idx: number) => {
-          if (idx !== variant.centerIndex) return variant.members[idx];
-          const orig = order.members[variant.centerIndex];
-          if (!orig) return variant.members[idx];
-          const partnerIdx = variant.members.findIndex(
-            (m, j) => j !== variant.centerIndex && sameMemberForSwap(m, orig)
-          );
-          return partnerIdx >= 0 ? variant.members[partnerIdx] : variant.members[idx];
-        };
+        // Each surrounding slot maps directly to its index in variant.members.
+        // After the swap in generateGridVariants, variant.members[centerIndex] = the center
+        // member, so the surrounding slot at centerIndex shows the center member's photo
+        // (satisfying "center photo appears in a surrounding cell").
+        // The displaced member sits at its new position and appears exactly once.
+        // Result: no surrounding photo repeats, and the center photo appears once in
+        // surrounding cells.
+        const memberAt = (idx: number) => variant.members[idx];
 
         // Draw using shared enumerator for the selected template
         if (effectiveKey === '45') {
@@ -452,6 +438,7 @@ export const VariantRenderer: React.FC<VariantRendererProps> = ({
               }
             }
           });
+
         }
         else if (effectiveKey === '10') {
           await enumerate10(async (slot) => {
@@ -480,6 +467,9 @@ export const VariantRenderer: React.FC<VariantRendererProps> = ({
           });
         }
         else if (effectiveKey === '12') {
+
+        }else if (effectiveKey === '12') {
+
           await enumerate12(async (slot) => {
             if (slot.kind === 'center') {
               if (variant.centerMember?.photo) {
@@ -506,8 +496,7 @@ export const VariantRenderer: React.FC<VariantRendererProps> = ({
               }
             }
           });
-        }
-        else if (effectiveKey === '13') {
+        }else if (effectiveKey === '13') {
           await enumerate13(async (slot) => {
             if (slot.kind === 'center') {
               if (variant.centerMember?.photo) {
@@ -534,8 +523,7 @@ export const VariantRenderer: React.FC<VariantRendererProps> = ({
               }
             }
           });
-        }
-        else if (effectiveKey === '14') {
+        }else if (effectiveKey === '14') {
           await enumerate14(async (slot) => {
             if (slot.kind === 'center') {
               if (variant.centerMember?.photo) {
@@ -562,8 +550,7 @@ export const VariantRenderer: React.FC<VariantRendererProps> = ({
               }
             }
           });
-        }
-        else if (effectiveKey === '15') {
+        }else if (effectiveKey === '15') {
           await enumerate15(async (slot) => {
             if (slot.kind === 'center') {
               if (variant.centerMember?.photo) {
@@ -590,8 +577,7 @@ export const VariantRenderer: React.FC<VariantRendererProps> = ({
               }
             }
           });
-        }
-        else if (effectiveKey === '16') {
+        }else if (effectiveKey === '16') {
           await enumerate16(async (slot) => {
             if (slot.kind === 'center') {
               if (variant.centerMember?.photo) {
@@ -618,8 +604,7 @@ export const VariantRenderer: React.FC<VariantRendererProps> = ({
               }
             }
           });
-        }
-        else if (effectiveKey === '17') {
+        }else if (effectiveKey === '17') {
           await enumerate17(async (slot) => {
             if (slot.kind === 'center') {
               if (variant.centerMember?.photo) {
@@ -646,8 +631,7 @@ export const VariantRenderer: React.FC<VariantRendererProps> = ({
               }
             }
           });
-        }
-        else if (effectiveKey === '18') {
+        }else if (effectiveKey === '18') {
           await enumerate18(async (slot) => {
             if (slot.kind === 'center') {
               if (variant.centerMember?.photo) {
@@ -674,8 +658,7 @@ export const VariantRenderer: React.FC<VariantRendererProps> = ({
               }
             }
           });
-        }
-        else if (effectiveKey === '19') {
+        }else if (effectiveKey === '19') {
           await enumerate19(async (slot) => {
             if (slot.kind === 'center') {
               if (variant.centerMember?.photo) {

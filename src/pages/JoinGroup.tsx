@@ -12,6 +12,13 @@ import { useAuth } from "@/context/AuthContext";
 import { getAvailableTemplates, getInitialTemplateIndex } from "@/lib/templateUtils";
 import { MemberPhotoCropper } from "@/components/MemberPhotoCropper";
 import { cn } from "@/lib/utils";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 // Subtle animated background to match GridBoard/Dashboard look
 const AnimatedBackground = () => (
@@ -57,6 +64,24 @@ const JoinGroup = () => {
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const triggerPhotoPicker = () => {
     photoInputRef.current?.click();
+  };
+
+  // Mobile responsiveness state
+  const [isMobile, setIsMobile] = React.useState(false);
+  const [isPreviewOpen, setIsPreviewOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    const checkMobile = () => {
+      setIsMobile(window.innerWidth < 1024); // matching 'lg' breakpoint
+    };
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
+  }, []);
+
+  const handlePreviewOpen = (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsPreviewOpen(true);
   };
 
   // Template switching hooks MUST run before any early returns (Rules of Hooks)
@@ -155,29 +180,29 @@ const JoinGroup = () => {
           </div>
         </div>
 
-        {/* Group Info */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 mb-6 sm:mb-8" key="group-info-cards">
-          <Card className="text-center" key="members-card">
-            <CardContent className="pt-4 sm:pt-6 pb-4 sm:pb-6">
-              <Users className="h-6 w-6 sm:h-8 sm:w-8 mx-auto text-purple-600 mb-2" />
-              <p className="text-xl sm:text-2xl font-bold">{group.members.length}/{group.totalMembers}</p>
-              <p className="text-xs sm:text-sm text-gray-600">Members Joined</p>
+        {/* Group Info - Compact 3-column grid for mobile/desktop */}
+        <div className="grid grid-cols-3 gap-2 sm:gap-6 mb-6 sm:mb-8" key="group-info-cards">
+          <Card className="text-center shadow-md border-slate-100" key="members-card">
+            <CardContent className="p-2 sm:p-6">
+              <Users className="h-4 w-4 sm:h-8 sm:w-8 mx-auto text-purple-600 mb-1 sm:mb-2" />
+              <p className="text-sm sm:text-2xl font-bold">{group.members.length}/{group.totalMembers}</p>
+              <p className="text-[10px] sm:text-sm text-gray-500 font-medium truncate">Members</p>
             </CardContent>
           </Card>
-          <Card className="text-center" key="year-card">
-            <CardContent className="pt-4 sm:pt-6 pb-4 sm:pb-6">
-              <Calendar className="h-6 w-6 sm:h-8 sm:w-8 mx-auto text-pink-600 mb-2" />
-              <p className="text-xl sm:text-2xl font-bold">{group.yearOfPassing}</p>
-              <p className="text-xs sm:text-sm text-gray-600">Graduation Year</p>
+          <Card className="text-center shadow-md border-slate-100" key="year-card">
+            <CardContent className="p-2 sm:p-6">
+              <Calendar className="h-4 w-4 sm:h-8 sm:w-8 mx-auto text-pink-600 mb-1 sm:mb-2" />
+              <p className="text-sm sm:text-2xl font-bold">{group.yearOfPassing}</p>
+              <p className="text-[10px] sm:text-sm text-gray-500 font-medium truncate">Year</p>
             </CardContent>
           </Card>
-          <Card className="text-center" key="template-card">
-            <CardContent className="pt-4 sm:pt-6 pb-4 sm:pb-6">
-              <Vote className="h-6 w-6 sm:h-8 sm:w-8 mx-auto text-yellow-600 mb-2" />
-              <p className="text-xl sm:text-2xl font-bold capitalize">{group.gridTemplate}</p>
-              <p className="text-xs sm:text-sm text-gray-600">
-                {group.layoutMode === 'voting' ? 'Current Winner' : 'Layout (locked)'}
+          <Card className="text-center shadow-md border-slate-100" key="template-card">
+            <CardContent className="p-2 sm:p-6">
+              <Vote className="h-4 w-4 sm:h-8 sm:w-8 mx-auto text-yellow-600 mb-1 sm:mb-2" />
+              <p className="text-sm sm:text-2xl font-bold capitalize truncate">
+                {group.gridTemplate === 'hexagonal' ? 'Hex' : group.gridTemplate}
               </p>
+              <p className="text-[10px] sm:text-sm text-gray-500 font-medium truncate">Layout</p>
             </CardContent>
           </Card>
         </div>
@@ -384,7 +409,8 @@ const JoinGroup = () => {
 
 
                     <Button
-                      type="submit"
+                      type={isMobile ? "button" : "submit"}
+                      onClick={isMobile ? handlePreviewOpen : undefined}
                       className="w-full bg-purple-600 hover:bg-purple-700 text-sm sm:text-base py-2 sm:py-3"
                       disabled={
                         !memberData.name ||
@@ -404,8 +430,8 @@ const JoinGroup = () => {
                           Uploading photo...
                         </span>
                       ) : (
-                        <span className="flex items-center justify-center">
-                          Join Group
+                        <span className="flex items-center justify-center font-semibold">
+                          {isMobile ? "Preview & Join Group" : "Join Group"}
                         </span>
                       )}
                     </Button>
@@ -414,90 +440,156 @@ const JoinGroup = () => {
               </Card>
             </div>
 
-            {/* Grid Preview - 2/3 width */}
-            <div className="lg:col-span-2 order-2 flex flex-col min-h-0">
-              <Card className="shadow-xl border-0 relative flex flex-col flex-1 min-h-[420px] sm:min-h-[520px] lg:min-h-[640px] backdrop-blur-lg bg-white/80">
-                <CardHeader className="pb-2 sm:pb-4 shrink-0">
-                  <CardTitle className="text-lg sm:text-xl lg:text-2xl bg-gradient-to-r from-purple-600 to-pink-600 text-transparent bg-clip-text">Grid Preview</CardTitle>
-                  <CardDescription className="text-sm sm:text-base">{displayTemplate}</CardDescription>
-                </CardHeader>
-                <CardContent className="flex-1 flex flex-col min-h-0 p-4 sm:p-6 lg:p-8">
-                  <div className="flex-1 min-h-[320px] sm:min-h-[400px] flex items-center justify-center w-full">
-                    <Suspense fallback={
-                      <div className="p-4 sm:p-8 text-center">
-                        <div className="w-8 h-8 sm:w-12 sm:h-12 border-4 border-t-purple-600 border-purple-200 rounded-full animate-spin mx-auto mb-4"></div>
-                        <p className="text-sm sm:text-base text-gray-600">Loading preview...</p>
-                      </div>
-                    }>
-                      <div className="relative w-full h-full min-h-[280px] flex items-center justify-center">
-                        {availableTemplates.length > 1 && (
-                          <>
-                            <div className="absolute left-2 top-1/2 -translate-y-1/2 z-10">
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="bg-white/80 hover:bg-white shadow-lg rounded-full h-10 w-10"
-                                onClick={handlePrevTemplate}
-                              >
-                                <ChevronLeft className="h-6 w-6 text-gray-700" />
-                              </Button>
-                            </div>
-                            <div className="absolute right-2 top-1/2 -translate-y-1/2 z-10">
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="bg-white/80 hover:bg-white shadow-lg rounded-full h-10 w-10"
-                                onClick={handleNextTemplate}
-                              >
-                                <ChevronRight className="h-6 w-6 text-gray-700" />
-                              </Button>
-                            </div>
-                            <div className="absolute top-4 right-4 z-10">
-                              <span className="px-3 py-1 bg-white/90 backdrop-blur rounded-full text-xs font-semibold uppercase tracking-wider text-gray-600 border border-gray-100">
-                                {displayTemplate === 'hexagonal' ? 'Hexagon' : displayTemplate}
-                              </span>
-                            </div>
-                          </>
-                        )}
-                        {memberData.photo ? (
-                          <GridPreview
-                            template={displayTemplate}
-                            memberCount={group.totalMembers}
-                            members={[]}
-                            centerEmptyDefault
-                            activeMember={{
-                              id: 'preview',
-                              name: memberData.name || 'You',
-                              memberRollNumber: memberData.memberRollNumber,
-                              photo: memberData.photo,
-                              vote: memberData.vote,
-                              joinedAt: new Date(),
-                              zoomLevel: memberData.zoomLevel,
-                              crop: memberData.crop,
-                              cropVersion: memberData.cropVersion
-                            }}
-                            size="xlarge"
-                            onUploadClick={triggerPhotoPicker}
-                          />
-                        ) : (
-                          <div className="space-y-2">
+            {/* Mobile Preview Dialog */}
+            {isMobile && (
+              <Dialog open={isPreviewOpen} onOpenChange={setIsPreviewOpen}>
+                <DialogContent className="max-w-[95vw] sm:max-w-[450px] p-2 sm:p-4 h-[90vh] flex flex-col overflow-hidden bg-white/95 backdrop-blur-xl border-none shadow-2xl rounded-2xl">
+                  <DialogHeader className="px-4 pt-4 pb-2 text-left">
+                    <DialogTitle className="text-xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 text-transparent bg-clip-text flex items-center gap-2">
+                       Grid Preview
+                    </DialogTitle>
+                    <DialogDescription className="text-sm">
+                      See how you'll look in the {displayTemplate === 'hexagonal' ? 'Hexagon' : displayTemplate} layout.
+                    </DialogDescription>
+                  </DialogHeader>
+
+                  <div className="flex-1 min-h-0 relative overflow-hidden flex items-center justify-center p-2 rounded-xl bg-slate-50/50 border border-slate-100">
+                    <Suspense fallback={<div className="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-600" />}>
+                      <GridPreview
+                        template={displayTemplate}
+                        memberCount={group.totalMembers}
+                        members={[]}
+                        centerEmptyDefault
+                        activeMember={{
+                          id: 'preview',
+                          name: memberData.name || 'You',
+                          memberRollNumber: memberData.memberRollNumber,
+                          photo: memberData.photo,
+                          vote: memberData.vote,
+                          joinedAt: new Date(),
+                          zoomLevel: memberData.zoomLevel,
+                          crop: memberData.crop,
+                          cropVersion: memberData.cropVersion
+                        }}
+                        size="large"
+                        onUploadClick={() => {
+                          setIsPreviewOpen(false);
+                          setTimeout(triggerPhotoPicker, 300);
+                        }}
+                      />
+                    </Suspense>
+                  </div>
+
+                  <div className="p-4 grid grid-cols-2 gap-3 bg-white/50 backdrop-blur-sm border-t border-slate-100 mt-auto shrink-0">
+                    <Button 
+                      variant="outline" 
+                      onClick={() => setIsPreviewOpen(false)}
+                      className="border-slate-200 hover:bg-slate-50 text-slate-700 h-11"
+                    >
+                      <ArrowLeft className="w-4 h-4 mr-2" />
+                      Keep Editing
+                    </Button>
+                    <Button 
+                      onClick={(e) => {
+                        setIsPreviewOpen(false);
+                        handleSubmit(e as any);
+                      }}
+                      className="bg-purple-600 hover:bg-purple-700 text-white shadow-lg h-11 font-semibold"
+                      disabled={isSubmitting}
+                    >
+                      Join Group Now
+                    </Button>
+                  </div>
+                </DialogContent>
+              </Dialog>
+            )}
+
+            {/* Grid Preview - 2/3 width (Desktop only) */}
+            {!isMobile && (
+              <div className="lg:col-span-2 order-2 flex flex-col min-h-0">
+                <Card className="shadow-xl border-0 relative flex flex-col flex-1 min-h-[420px] sm:min-h-[520px] lg:min-h-[640px] backdrop-blur-lg bg-white/80">
+                  <CardHeader className="pb-2 sm:pb-4 shrink-0">
+                    <CardTitle className="text-lg sm:text-xl lg:text-2xl bg-gradient-to-r from-purple-600 to-pink-600 text-transparent bg-clip-text">Grid Preview</CardTitle>
+                    <CardDescription className="text-sm sm:text-base">{displayTemplate}</CardDescription>
+                  </CardHeader>
+                  <CardContent className="flex-1 flex flex-col min-h-0 p-4 sm:p-6 lg:p-8">
+                    <div className="flex-1 min-h-[320px] sm:min-h-[400px] flex items-center justify-center w-full">
+                      <Suspense fallback={
+                        <div className="p-4 sm:p-8 text-center">
+                          <div className="w-8 h-8 sm:w-12 sm:h-12 border-4 border-t-purple-600 border-purple-200 rounded-full animate-spin mx-auto mb-4"></div>
+                          <p className="text-sm sm:text-base text-gray-600">Loading preview...</p>
+                        </div>
+                      }>
+                        <div className="relative w-full h-full min-h-[280px] flex items-center justify-center">
+                          {availableTemplates.length > 1 && (
+                            <>
+                              <div className="absolute left-2 top-1/2 -translate-y-1/2 z-10">
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="bg-white/80 hover:bg-white shadow-lg rounded-full h-10 w-10"
+                                  onClick={handlePrevTemplate}
+                                >
+                                  <ChevronLeft className="h-6 w-6 text-gray-700" />
+                                </Button>
+                              </div>
+                              <div className="absolute right-2 top-1/2 -translate-y-1/2 z-10">
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="bg-white/80 hover:bg-white shadow-lg rounded-full h-10 w-10"
+                                  onClick={handleNextTemplate}
+                                >
+                                  <ChevronRight className="h-6 w-6 text-gray-700" />
+                                </Button>
+                              </div>
+                              <div className="absolute top-4 right-4 z-10">
+                                <span className="px-3 py-1 bg-white/90 backdrop-blur rounded-full text-xs font-semibold uppercase tracking-wider text-gray-600 border border-gray-100">
+                                  {displayTemplate === 'hexagonal' ? 'Hexagon' : displayTemplate}
+                                </span>
+                              </div>
+                            </>
+                          )}
+                          {memberData.photo ? (
                             <GridPreview
                               template={displayTemplate}
                               memberCount={group.totalMembers}
                               members={[]}
                               centerEmptyDefault
+                              activeMember={{
+                                id: 'preview',
+                                name: memberData.name || 'You',
+                                memberRollNumber: memberData.memberRollNumber,
+                                photo: memberData.photo,
+                                vote: memberData.vote,
+                                joinedAt: new Date(),
+                                zoomLevel: memberData.zoomLevel,
+                                crop: memberData.crop,
+                                cropVersion: memberData.cropVersion
+                              }}
                               size="xlarge"
                               onUploadClick={triggerPhotoPicker}
                             />
-                            <p className="text-center text-sm text-gray-500">Upload your photo to see yourself in the center</p>
-                          </div>
-                        )}
-                      </div>
-                    </Suspense>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
+                          ) : (
+                            <div className="space-y-2">
+                              <GridPreview
+                                template={displayTemplate}
+                                memberCount={group.totalMembers}
+                                members={[]}
+                                centerEmptyDefault
+                                size="xlarge"
+                                onUploadClick={triggerPhotoPicker}
+                              />
+                              <p className="text-center text-sm text-gray-500">Upload your photo to see yourself in the center</p>
+                            </div>
+                          )}
+                        </div>
+                      </Suspense>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            )}
           </div>
         )}
       </div>

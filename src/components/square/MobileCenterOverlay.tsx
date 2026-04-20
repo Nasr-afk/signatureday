@@ -42,7 +42,8 @@ export function MobileCenterOverlay({
 
   return (
     <div ref={rootRef} className="relative h-full w-full min-h-0 overflow-hidden pointer-events-none">
-      {/* Mobile-only upload affordance. Uses existing desktop upload pipeline via onUploadClick. */}
+      {/* Mobile-only upload affordance - REMOVED as requested */}
+      {/* 
       {!hasPhoto ? (
         <>
           <button
@@ -58,6 +59,7 @@ export function MobileCenterOverlay({
           </button>
         </>
       ) : null}
+      */}
 
       {/* After upload, allow tap to re-open picker (desktop flow). */}
       {hasPhoto ? (

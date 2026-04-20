@@ -337,7 +337,7 @@ export const HexagonSvgGrid: React.FC<HexagonSvgGridProps> = ({
   const { width, height } = viewBox;
 
   const useExternalUpload = typeof onUploadClick === 'function';
-  const showUploadIcon = isMobile && (useExternalUpload ? !previewMember?.photo : !centerLocalSrc);
+  const showUploadIcon = false; // Removed upload icon on mobile as requested
 
   const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
@@ -436,7 +436,7 @@ export const HexagonSvgGrid: React.FC<HexagonSvgGridProps> = ({
               const imgX = bx + (bw - imgSize) / 2;
               const imgY = by + (bh - imgSize) / 2;
               const isCenter = slotIndex === 0;
-              const showUploadIcon = isCenter && isMobile && (useExternalUpload ? !previewMember?.photo : !centerLocalSrc);
+              const showUploadIcon = false;
 
               const effectiveCenterPhoto = isCenter && !useExternalUpload && centerLocalSrc ? centerLocalSrc : photo;
               return (
@@ -463,25 +463,6 @@ export const HexagonSvgGrid: React.FC<HexagonSvgGridProps> = ({
                     />
                   ) : null}
 
-                  {/* Tap target on center image (mobile): reopen picker */}
-                  {isCenter && isMobile ? (
-                    <rect
-                      x={imgX}
-                      y={imgY}
-                      width={imgSize}
-                      height={imgSize}
-                      fill="transparent"
-                      clipPath={`url(#hex-clip-${s.id})`}
-                      style={{ touchAction: 'manipulation', pointerEvents: 'all' }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openPicker();
-                      }}
-                      onTouchStart={(e) => {
-                        e.stopPropagation();
-                      }}
-                    />
-                  ) : null}
                 </g>
               );
             })}

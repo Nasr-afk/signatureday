@@ -79,7 +79,8 @@ const OrderSchema = new mongoose.Schema(
         gridType: { type: String, enum: ['square', 'hexagonal'], default: 'square' }
       }],
       default: []
-    }
+    },
+    eventDate: { type: Date }
   },
   { timestamps: true }
 );

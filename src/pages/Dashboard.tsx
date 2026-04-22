@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Award, TrendingUp, Users, Share, Eye, LogOut, RefreshCw, Trash2, AlertTriangle, Copy, Check, Lock, Plus, UserMinus } from 'lucide-react';
+import { Award, TrendingUp, Users, Share, Eye, LogOut, RefreshCw, Trash2, AlertTriangle, Copy, Check, Lock, Plus } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useCollage, Member } from '@/context/CollageContext'
 import { MemberDetailsModal } from '@/components/MemberDetailsModal';
@@ -1026,13 +1026,19 @@ const Dashboard = () => {
                     <p className="text-xs text-pink-600">Remaining</p>
                   </div>
                 </div>
+                <p className="text-[10px] text-gray-400 text-center mt-4">
+                  Note: You can increase the group capacity once it reaches the limit.
+                </p>
                 {filteredMembers.length >= group.totalMembers && (
-                  <Button
-                    onClick={handleOpenCapacityModal}
-                    className="w-full bg-gradient-to-r from-purple-600 to-pink-600 text-white"
-                  >
-                    Increase Capacity
-                  </Button>
+                  <div className="space-y-2 pt-2">
+                    <p className="text-xs text-orange-600 text-center font-medium">Batch is full! Increase the limit to allow more classmates to join.</p>
+                    <Button
+                      onClick={handleOpenCapacityModal}
+                      className="w-full bg-gradient-to-r from-purple-600 to-pink-600 text-white shadow-md"
+                    >
+                      Increase Capacity
+                    </Button>
+                  </div>
                 )}
               </div>
             </CardContent>
@@ -1104,14 +1110,14 @@ const Dashboard = () => {
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-8 w-8 text-red-500 hover:text-red-700 hover:bg-red-50 shrink-0"
+                            className="h-11 w-11 text-red-500 hover:text-red-700 bg-red-50/50 hover:bg-red-100 shrink-0 border border-red-100 transition-colors"
                             onClick={(e) => {
                               e.stopPropagation();
                               setMemberToRemove(member);
                             }}
                             title="Remove member"
                           >
-                            <UserMinus className="h-4 w-4" />
+                            <img src="/icons/user-remove.png" alt="Remove member" className="h-8 w-8" />
                           </Button>
                         )}
                       </div>
@@ -1261,13 +1267,21 @@ const Dashboard = () => {
                       <p className="text-xs text-pink-600">Remaining</p>
                     </div>
                   </div>
+                  <p className="text-[10px] text-gray-400 text-center mt-2 group-hover:text-gray-500 transition-colors">
+                    Tip: Group capacity can be increased once the current limit is reached.
+                  </p>
                   {filteredMembers.length >= group.totalMembers && (
-                    <Button
-                      onClick={handleOpenCapacityModal}
-                      className="w-full bg-gradient-to-r from-purple-600 to-pink-600 text-white"
-                    >
-                      Increase Capacity
-                    </Button>
+                    <div className="space-y-2 pt-2">
+                      <p className="text-xs text-orange-600 text-center font-medium italic">
+                        Batch limit reached! Increase capacity to allow more members.
+                      </p>
+                      <Button
+                        onClick={handleOpenCapacityModal}
+                        className="w-full bg-gradient-to-r from-purple-600 to-pink-600 text-white shadow-md hover:shadow-lg transition-all"
+                      >
+                        Increase Capacity
+                      </Button>
+                    </div>
                   )}
                 </div>
               </CardContent>

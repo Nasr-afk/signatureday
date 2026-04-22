@@ -74,13 +74,13 @@ export const useJoinGroup = (groupId: string | undefined) => {
   const [isPhoneVerified, setIsPhoneVerified] = useState<boolean>(false);
 
   // Join pricing depends on whether the group was created via an ambassador referral.
-  // - With ambassador (group.ambassadorId present and not null): ₹129
-  // - Without ambassador (null, undefined, or empty): ₹149
+  // - With ambassador (group.ambassadorId present and not null): ₹149
+  // - Without ambassador (null, undefined, or empty): ₹139
   const joinPricing = useMemo(() => {
     const groupAmbassadorId = (group as Group | undefined)?.ambassadorId;
     // Explicitly check: only true if ambassadorId exists and is not null/undefined/empty string
     const isAmbassadorGroup = !!(groupAmbassadorId && groupAmbassadorId !== null && groupAmbassadorId !== undefined && groupAmbassadorId !== '');
-    const perItemTotal = isAmbassadorGroup ? 129 : 149;
+    const perItemTotal = isAmbassadorGroup ? 149 : 139;
 
     // Debug logging
     if (group) {

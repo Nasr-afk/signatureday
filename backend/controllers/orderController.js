@@ -63,7 +63,8 @@ export const createOrder = async (req, res) => {
       })),
       shipping: payload.shipping,
       settings: payload.settings,
-      groupId: groupId || undefined
+      groupId: groupId || undefined,
+      eventDate: payload.eventDate ? new Date(payload.eventDate) : undefined
     });
 
     // Create ambassador reward if order is paid and group has ambassador
@@ -149,7 +150,7 @@ export const getOrders = async (req, res) => {
       const yearOfPassing = g?.yearOfPassing ?? undefined;
       const layoutMode = g?.layoutMode ?? 'square'; // Default to square if group missing
       const gridTemplate = g?.gridTemplate ?? o.gridTemplate ?? 'square';
-      const pricePerMember = g?.pricePerMember ?? 129;
+      const pricePerMember = g?.pricePerMember ?? 139;
       const groupIdStr = g ? (typeof g === 'object' && g._id ? String(g._id) : String(g)) : undefined;
       const oid = o.clientOrderId || String(o._id);
       const rs = renderMap[oid];
@@ -234,7 +235,7 @@ export const getOrderById = async (req, res) => {
     const yearOfPassing = g?.yearOfPassing ?? undefined;
     const layoutMode = g?.layoutMode ?? 'square';
     const gridTemplate = g?.gridTemplate ?? order.gridTemplate ?? 'square';
-    const pricePerMember = g?.pricePerMember ?? 129;
+    const pricePerMember = g?.pricePerMember ?? 139;
     const groupIdStr = g ? (typeof g === 'object' && g._id ? String(g._id) : String(g)) : undefined;
     return res.json({
       ...order,
@@ -729,7 +730,8 @@ export const createOrderDirect = async (req, res) => {
         cellScale: 1.0,
         dpi: 300,
       },
-      groupId: groupId || undefined
+      groupId: groupId || undefined,
+      eventDate: payload.eventDate ? new Date(payload.eventDate) : undefined
     };
 
     let order;
@@ -762,7 +764,7 @@ export const createOrderDirect = async (req, res) => {
               m.depositOrderId = clientOrderId;
               m.depositPaymentId = `DIRECT-${Date.now()}`;
               m.depositPaidAt = new Date();
-              m.depositAmountPaise = (group.pricePerMember || (group.ambassadorId ? 129 : 149)) * 100;
+              m.depositAmountPaise = (group.pricePerMember || (group.ambassadorId ? 139 : 149)) * 100;
             }
           });
           const initialStatus = group.status;
@@ -775,7 +777,7 @@ export const createOrderDirect = async (req, res) => {
             try {
               // Calculate order value from group's price or fallback
               const memberCount = group.members?.length || 0;
-              const perItemTotal = group.pricePerMember || (group.ambassadorId ? 129 : 149);
+              const perItemTotal = group.pricePerMember || (group.ambassadorId ? 139 : 149);
               const orderValue = perItemTotal * memberCount;
 
               await upsertReward({ groupId, orderValue });

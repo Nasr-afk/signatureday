@@ -70,7 +70,8 @@ const Editor = () => {
     city: '',
     state: '',
     postalCode: '',
-    country: 'India'
+    country: 'India',
+    eventDate: ''
   });
 
   const unpaidMembers = group?.members?.filter((m: Member) => !m.paidDeposit) || [];
@@ -440,7 +441,7 @@ const Editor = () => {
     setIsProcessingOrder(true);
 
     try {
-      // Match stored/API per-member price (referral batches ₹149, direct ₹129)
+      // Match stored/API per-member price (referral batches ₹149, direct ₹139)
       const perItemTotal = getEffectivePricePerMember(group);
       const quantity = group.members.length;
 
@@ -501,6 +502,7 @@ const Editor = () => {
         updatedAt: new Date().toISOString(),
         description: `${group.name} • ${group.yearOfPassing}`,
         gridTemplate: winningTemplate as Order['gridTemplate'],
+        eventDate: shippingInfo.eventDate,
         members,
         shipping: shippingInfo,
         settings: {
@@ -580,19 +582,19 @@ const Editor = () => {
   const paidMembersCount = group.members.filter((m: Member) => m.paidDeposit).length;
   const alreadyPaidAmount = paidMembersCount * pricePerMember;
   const remainingBalance = unpaidMembers.length * pricePerMember;
-  const showStandardBreakdown = pricePerMember === 129 || pricePerMember === 149;
+  const showStandardBreakdown = pricePerMember === 139 || pricePerMember === 149;
   const breakdown149 = pricePerMember === 149;
   const ratePlanLabel =
     pricePerMember === 149
       ? 'Ambassador referral batch'
-      : pricePerMember === 129
+      : pricePerMember === 139
         ? 'Direct batch'
         : 'Your batch rate';
   const ratePlanHint =
     pricePerMember === 149
       ? '₹149 per person — set when this class was created via a referral link.'
-      : pricePerMember === 129
-        ? '₹129 per person — standard rate for groups created without a referral.'
+      : pricePerMember === 139
+        ? '₹139 per person — standard rate for groups created without a referral.'
         : 'Per-person rate stored for this class.';
   const isLeader = user?.id === group.leaderId;
 
@@ -795,7 +797,7 @@ const Editor = () => {
                                 <ul className="mt-2 pt-2 border-t border-purple-100 text-xs text-gray-600 space-y-1">
                                   <li className="flex justify-between gap-2">
                                     <span>T-shirt (per person)</span>
-                                    <span className="tabular-nums">₹{(breakdown149 ? 110 : 95).toLocaleString('en-IN')}</span>
+                                    <span className="tabular-nums">₹{(breakdown149 ? 110 : 105).toLocaleString('en-IN')}</span>
                                   </li>
                                   <li className="flex justify-between gap-2">
                                     <span>Print (per person)</span>
@@ -1053,6 +1055,17 @@ const Editor = () => {
                   <Label htmlFor="country">Country</Label>
                   <Input id="country" value="India" disabled />
                 </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="event-date">Event Date *</Label>
+                <Input
+                  id="event-date"
+                  type="date"
+                  value={shippingInfo.eventDate}
+                  onChange={(e) => setShippingInfo({ ...shippingInfo, eventDate: e.target.value })}
+                  required
+                />
               </div>
             </div>
 

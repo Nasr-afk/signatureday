@@ -22,7 +22,7 @@ export default function AmbassadorDashboard() {
   const [savingUpi, setSavingUpi] = useState(false);
   const [rewardScreenshots, setRewardScreenshots] = useState<Record<string, string>>({});
 
-  const JOIN_PRICE = 129;
+  const JOIN_PRICE = 149;
   const REWARD_RATE = 0.16;
   const REWARD_PER_MEMBER = Number((JOIN_PRICE * REWARD_RATE).toFixed(2)); // 23.84
 

@@ -649,6 +649,12 @@ export const OrderDetailPanel: React.FC<OrderDetailPanelProps> = ({ orderId }) =
                       </Badge>
                     )}
                   </div>
+                  <div className="flex justify-between pt-2 border-t border-slate-100 mt-2">
+                    <span className="font-medium text-slate-900 text-sm">Event Date:</span>
+                    <span className="font-bold text-brand-purple text-sm">
+                      {order.eventDate ? format(new Date(order.eventDate), 'PPP') : 'Not Set'}
+                    </span>
+                  </div>
                 </div>
               </CardContent>
             </Card>

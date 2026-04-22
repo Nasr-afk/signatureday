@@ -119,6 +119,7 @@ export const OrdersTable: React.FC = () => {
                   <TableHead className="w-32 px-3 py-3 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</TableHead>
                   <TableHead className="w-24 px-3 py-3 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">Payment</TableHead>
                   <TableHead className="w-32 px-3 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Created</TableHead>
+                  <TableHead className="w-32 px-3 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Event Date</TableHead>
                   <TableHead className="w-16 px-3 py-3 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider">View</TableHead>
                   <TableHead className="w-16 px-3 py-3 text-right text-xs font-semibold text-slate-500 uppercase tracking-wider">Delete</TableHead>
                 </TableRow>
@@ -186,6 +187,9 @@ export const OrdersTable: React.FC = () => {
                       </TableCell>
                       <TableCell className="px-3 py-3 text-left text-xs text-slate-500 font-medium whitespace-nowrap">
                         {format(new Date(order.createdAt), 'MMM dd, yy')}
+                      </TableCell>
+                      <TableCell className="px-3 py-3 text-left text-xs text-slate-500 font-medium whitespace-nowrap">
+                        {order.eventDate ? format(new Date(order.eventDate), 'MMM dd, yy') : '—'}
                       </TableCell>
                       <TableCell className="px-3 py-3 text-center">
                         <Button

@@ -61,6 +61,7 @@ export interface AdminMember {
     centerVariantsDone?: number;
     centerVariantsTotal?: number;
     centerVariantsStatus?: 'queued' | 'processing' | 'completed' | 'failed' | null;
+    eventDate?: string;
   }
   
   export interface OrderFilters {

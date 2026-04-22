@@ -1,14 +1,14 @@
 import AmbassadorReward from '../models/ambassadorRewardModel.js';
 import Group from '../models/groupModel.js';
 
-const JOIN_FEE = parseInt(process.env.JOIN_FEE || '129', 10);
+const JOIN_FEE = parseInt(process.env.JOIN_FEE || '139', 10);
 const AMBASSADOR_SHARE = parseFloat(process.env.AMBASSADOR_SHARE || '0.16');
 
 function getEffectivePricePerMember(group) {
   const stored = group.pricePerMember;
   if (stored != null && stored > 0) return stored;
   const hasAmbassador = !!(group.ambassadorId != null && group.ambassadorId !== '' && String(group.ambassadorId).trim() !== '');
-  return hasAmbassador ? 149 : 129;
+  return hasAmbassador ? 149 : 139;
 }
 
 /**

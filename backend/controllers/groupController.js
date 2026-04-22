@@ -62,14 +62,14 @@ export const createGroup = async (req, res) => {
         console.log(`[Group Creation] Referral code found but invalid: ${effectiveReferralCode}`);
       }
     } else {
-      console.log(`[Group Creation] No referral code found on user or cookie - group will be created without ambassador (price: ₹129)`);
+      console.log(`[Group Creation] No referral code found on user or cookie - group will be created without ambassador (price: ₹139)`);
     }
 
     // Apply referral-based pricing:
     // - If user has referredBy OR we resolved an ambassador from referral → ₹149
     // - Otherwise → ₹129
     const hasReferral = !!(currentUser?.referredBy || ambassadorId);
-    const pricePerMember = hasReferral ? 149 : 129;
+    const pricePerMember = hasReferral ? 149 : 139;
 
     const group = await Group.create({
       name,
@@ -407,7 +407,7 @@ export const getGroupById = async (req, res) => {
       const compressedMembers = group.members;
 
       // Effective price: use stored pricePerMember, or derive from ambassador (149 vs 129)
-      const pricePerMember = group.pricePerMember ?? (group.ambassadorId ? 149 : 129);
+      const pricePerMember = group.pricePerMember ?? (group.ambassadorId ? 149 : 139);
 
       res.json({
         id: group._id,

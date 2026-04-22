@@ -133,7 +133,8 @@ const Checkout = () => {
     city: '',
     state: '',
     zipCode: '',
-    phone: ''
+    phone: '',
+    eventDate: ''
   });
 
   // Automatically fetch shipping info when ZIP code is filled (e.g. via browser autofill) - temporarily disabled
@@ -197,19 +198,19 @@ const Checkout = () => {
   const [codAvailable, setCodAvailable] = useState(false);
 
   // With ambassador (₹149): T-shirt ₹110, Print ₹32, GST ₹7 (5% of ₹142)
-  // Without ambassador (₹129): T-shirt ₹95, Print ₹28, GST ₹6 (5% of ₹123)
+  // Without ambassador (₹139): T-shirt ₹105, Print ₹28, GST ₹6 (5% of ₹133)
   const hasAmbassador = !!(group?.ambassadorId && group.ambassadorId !== null && group.ambassadorId !== undefined && String(group.ambassadorId).trim() !== '');
   
-  const tshirtPrice = hasAmbassador ? 110 : 95;
+  const tshirtPrice = hasAmbassador ? 110 : 105;
   const printPrice = hasAmbassador ? 32 : 28;
   const gstRate = 0.05; // 5% GST on print cost only
   const perItemGst = hasAmbassador ? 7 : 6; // GST: ₹7 (with ambassador) or ₹6 (without ambassador)
-  const perItemTotal = hasAmbassador ? 149 : 129; // Total per member
+  const perItemTotal = hasAmbassador ? 149 : 139; // Total per member
   
   // Calculate totals
   const itemSubtotal = (tshirtPrice + printPrice) * quantity; // Subtotal for all items
   const itemGst = perItemGst * quantity; // Total GST for all items
-  const alreadyPaidAmount = perItemTotal * quantity; // Total already paid when joining (₹149/₹129 × members)
+  const alreadyPaidAmount = perItemTotal * quantity; // Total already paid when joining (₹149/₹139 × members)
   
   const shipping = 150; // Hardcoded shipping to ₹150
   const shippingGst = parseFloat((shipping * gstRate).toFixed(2)); // GST (5%) calculated on shipping = ₹7.50
@@ -631,6 +632,7 @@ const Checkout = () => {
               updatedAt: new Date().toISOString(),
               description: `${group.name} • ${group.yearOfPassing}`,
               gridTemplate: winningTemplate as Order['gridTemplate'],
+              eventDate: shippingForm.eventDate,
               members,
               shipping: {
                 name: `${shippingForm.firstName} ${shippingForm.lastName}`.trim(),
@@ -1022,6 +1024,17 @@ const Checkout = () => {
                     value={shippingForm.address}
                     onChange={(e) => handleInputChange('address', e.target.value)}
                     placeholder="123 Main Street, Apartment 4B"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <Label htmlFor="eventDate">Event Date *</Label>
+                  <Input
+                    id="eventDate"
+                    type="date"
+                    value={shippingForm.eventDate}
+                    onChange={(e) => handleInputChange('eventDate', e.target.value)}
                     required
                   />
                 </div>

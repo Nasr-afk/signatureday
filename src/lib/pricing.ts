@@ -6,10 +6,10 @@ export interface GroupPricingFields {
 
 /**
  * Effective price per member for payment/display.
- * Ambassador-linked groups: ₹149; direct groups: ₹129.
+ * Ambassador-linked groups: ₹149; direct groups: ₹139.
  */
 export function getEffectivePricePerMember(group: GroupPricingFields | undefined | null): number {
-  if (!group) return 129;
+  if (!group) return 139;
   const stored = group.pricePerMember;
   if (stored != null && stored > 0) return stored;
   const hasAmbassador = !!(
@@ -17,7 +17,7 @@ export function getEffectivePricePerMember(group: GroupPricingFields | undefined
     group.ambassadorId !== '' &&
     String(group.ambassadorId).trim() !== ''
   );
-  return hasAmbassador ? 149 : 129;
+  return hasAmbassador ? 149 : 139;
 }
 
 export interface PricingInput {

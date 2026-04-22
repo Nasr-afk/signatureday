@@ -822,7 +822,7 @@ const Editor = () => {
                           {isFullyPaid 
                             ? 'Order placed' 
                             : hasPlacedInitialOrder 
-                              ? `Pay Balance (₹${remainingBalance.toLocaleString('en-IN')})` 
+                              ? `Update Order (₹${remainingBalance.toLocaleString('en-IN')})` 
                               : 'Place Order'}
                         </Button>
                       </div>
@@ -1172,7 +1172,7 @@ const Editor = () => {
               ) : isFullyPaid ? (
                 'Order placed'
               ) : hasPlacedInitialOrder ? (
-                'Pay Balance'
+                'Update Order'
               ) : (
                 'Place Order'
               )}

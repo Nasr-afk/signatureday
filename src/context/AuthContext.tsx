@@ -380,8 +380,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     if (!user) return false;
 
     try {
-      setIsLoading(true);
-
       // Try API update
       try {
         const userData = await authApi.updateProfile(updates);
@@ -405,8 +403,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     } catch (error) {
       console.error('Update user failed:', error);
       return false;
-    } finally {
-      setIsLoading(false);
     }
   };
 

@@ -183,7 +183,7 @@ export const CollageProvider: React.FC<{ children: ReactNode }> = ({ children })
     };
 
     loadGroups();
-  }, [isAuthenticated, user]);
+  }, [isAuthenticated, user?.id, user?.isLeader, user?.groupId]);
 
   // Save groups to localStorage whenever groups change (as a backup)
   useEffect(() => {

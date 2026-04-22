@@ -138,7 +138,8 @@ export const getAdminStats = async (req, res) => {
       totalAmount: (Array.isArray(o.members) ? o.members.length : 0) * (o.groupId?.pricePerMember || 139),
       status: o.status,
       paymentStatus: o.paid ? 'paid' : 'pending',
-      createdAt: o.createdAt
+      createdAt: o.createdAt,
+      eventDate: o.eventDate
     }));
 
     // Top designs by gridTemplate from paid orders

@@ -32,6 +32,7 @@ export interface DashboardOrder {
   status: OrderStatus;
   paymentStatus: PaymentStatus;
   createdAt: string;
+  eventDate?: string;
 }
 
 export interface RevenueDataPoint {

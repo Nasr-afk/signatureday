@@ -570,6 +570,19 @@ const CreateGroup = () => {
               });
             }
           }}
+          onCancel={async () => {
+            if (user) {
+              await updateUser({
+                guidesSeen: {
+                  ...user.guidesSeen,
+                  dashboard: user.guidesSeen?.dashboard || false,
+                  editor: user.guidesSeen?.editor || false,
+                  home: user.guidesSeen?.home || false,
+                  createGroup: true
+                }
+              });
+            }
+          }}
           forceStart={true}
         />
       )}

@@ -613,7 +613,11 @@ const UserWalkthrough: React.FC<UserWalkthroughProps> = ({
                                 <Lightbulb className="w-5 h-5 fill-purple-100" />
                                 <span className="text-xs font-bold uppercase tracking-wider">Guide {currentStep + 1}/{steps.length}</span>
                             </div>
-                            <button onClick={handleCancel} className="text-slate-400 hover:text-slate-600">
+                            <button 
+                                type="button"
+                                onClick={handleCancel} 
+                                className="text-slate-400 hover:text-slate-600"
+                            >
                                 <X className="w-4 h-4" />
                             </button>
                         </div>
@@ -635,11 +639,12 @@ const UserWalkthrough: React.FC<UserWalkthroughProps> = ({
 
                             <div className="flex gap-2">
                                 {currentStep > 0 && (
-                                    <Button variant="ghost" size="sm" onClick={handleBack} className="text-slate-500 hover:text-slate-700">
+                                    <Button type="button" variant="ghost" size="sm" onClick={handleBack} className="text-slate-500 hover:text-slate-700">
                                         Back
                                     </Button>
                                 )}
                                 <Button
+                                    type="button"
                                     size="sm"
                                     onClick={currentStep === steps.length - 1 ? handleFinish : handleNext}
                                     className="bg-purple-600 hover:bg-purple-700 text-white shadow-lg shadow-purple-200"

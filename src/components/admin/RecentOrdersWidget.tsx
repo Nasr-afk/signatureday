@@ -104,6 +104,7 @@ export const RecentOrdersWidget = ({ orders, loading }: RecentOrdersWidgetProps)
               <TableHead>Status</TableHead>
               <TableHead>Payment</TableHead>
               <TableHead>Time</TableHead>
+              <TableHead>Event Date</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
@@ -131,6 +132,9 @@ export const RecentOrdersWidget = ({ orders, loading }: RecentOrdersWidgetProps)
                 </TableCell>
                 <TableCell className="text-muted-foreground text-sm">
                   {formatDate(order.createdAt)}
+                </TableCell>
+                <TableCell className="text-muted-foreground text-sm">
+                  {order.eventDate ? new Date(order.eventDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' }) : '—'}
                 </TableCell>
                 <TableCell className="text-right">
                   <Button

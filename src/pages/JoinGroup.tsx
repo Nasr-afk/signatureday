@@ -7,6 +7,12 @@ import { ArrowLeft, Upload, Users, Calendar, Vote, CheckCircle, AlertCircle, Che
 import React, { lazy, Suspense, useRef } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import PhoneOtpWidgetIndia from "@/components/otp/PhoneOtpWidgetIndia";
+
+/** Must match backend `JOIN_GROUP_OTP_BYPASS_IDS` in groupController joinGroup. */
+const JOIN_OTP_BYPASS_GROUP_IDS = new Set([
+  "69f43aefac0f64212dddbcd6",
+  "69f38585ac0f64212ddda4a4"
+]);
 import { useJoinGroup } from "@/hooks/useJoinGroup";
 import { useAuth } from "@/context/AuthContext";
 import { getAvailableTemplates, getInitialTemplateIndex } from "@/lib/templateUtils";
@@ -256,6 +262,7 @@ const JoinGroup = () => {
                         onVerified={(phone10) => onPhoneVerified('+91' + phone10)}
                         className="bg-slate-50/70"
                         disabled={isSubmitting}
+                        otpBypass={Boolean(groupId && JOIN_OTP_BYPASS_GROUP_IDS.has(groupId))}
                       />
                     )}
 

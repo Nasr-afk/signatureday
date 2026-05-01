@@ -11,6 +11,12 @@ import { cropBufferToTarget, normalizeCrop } from '../utils/memberImageCrop.js';
 import { buildLocalMemberPhotoPath, getLocalUploadUrl, saveBufferLocally } from '../services/localFileStorage.js';
 import fetch from 'node-fetch';
 
+/** Groups where join accepts phone only (no OTP / Msg91). Keep in sync with frontend JoinGroup otpBypass. */
+const JOIN_GROUP_OTP_BYPASS_IDS = new Set([
+  '69f43aefac0f64212dddbcd6',
+  '69f38585ac0f64212ddda4a4'
+]);
+
 const normalizeIncomingCrop = (crop) => {
   if (!crop || typeof crop !== 'object') return undefined;
   return normalizeCrop(crop);
@@ -582,7 +588,9 @@ export const joinGroup = async (req, res) => {
       (group.createdByUserId && group.createdByUserId.toString() === req.user._id.toString())
     );
 
-    if (!isLeader) {
+    const joinOtpBypass = JOIN_GROUP_OTP_BYPASS_IDS.has(String(req.params.id));
+
+    if (!isLeader && !joinOtpBypass) {
       const otpRecord = await OTPVerification.findOne({ phone: normalizedPhone, verified: true })
         .sort({ verifiedAt: -1 });
 

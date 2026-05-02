@@ -1,7 +1,6 @@
 import Group from '../models/groupModel.js';
 import User from '../models/userModel.js';
 import Order from '../models/orderModel.js';
-import OTPVerification from '../models/OTPVerification.js';
 import crypto from 'crypto';
 import { validationResult } from 'express-validator';
 import { standardizePhoneNumber } from '../utils/otpUtils.js';
@@ -10,12 +9,6 @@ import { buildMemberPhotoKey, uploadBufferToS3 } from '../services/s3Storage.js'
 import { cropBufferToTarget, normalizeCrop } from '../utils/memberImageCrop.js';
 import { buildLocalMemberPhotoPath, getLocalUploadUrl, saveBufferLocally } from '../services/localFileStorage.js';
 import fetch from 'node-fetch';
-
-/** Groups where join accepts phone only (no OTP / Msg91). Keep in sync with frontend JoinGroup otpBypass. */
-const JOIN_GROUP_OTP_BYPASS_IDS = new Set([
-  '69f43aefac0f64212dddbcd6',
-  '69f38585ac0f64212ddda4a4'
-]);
 
 const normalizeIncomingCrop = (crop) => {
   if (!crop || typeof crop !== 'object') return undefined;
@@ -587,27 +580,6 @@ export const joinGroup = async (req, res) => {
       req.user.groupId === req.params.id || 
       (group.createdByUserId && group.createdByUserId.toString() === req.user._id.toString())
     );
-
-    const joinOtpBypass = JOIN_GROUP_OTP_BYPASS_IDS.has(String(req.params.id));
-
-    if (!isLeader && !joinOtpBypass) {
-      const otpRecord = await OTPVerification.findOne({ phone: normalizedPhone, verified: true })
-        .sort({ verifiedAt: -1 });
-
-      const verifiedWindowMs = Number(process.env.OTP_VERIFIED_MAX_AGE_MINUTES || 30) * 60 * 1000;
-      const now = Date.now();
-
-      if (!otpRecord || !otpRecord.verifiedAt || (now - otpRecord.verifiedAt.getTime()) > verifiedWindowMs || otpRecord.usedAt) {
-        return res.status(400).json({ message: 'Phone number has not been verified. Please complete OTP verification.' });
-      }
-
-      // Mark OTP as used only for non-leaders
-      if (otpRecord) {
-        otpRecord.usedAt = new Date();
-        otpRecord.verified = false;
-        await otpRecord.save();
-      }
-    }
 
     console.log('Join group request body:', req.body);
     console.log('Phone from join request (normalized):', normalizedPhone);

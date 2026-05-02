@@ -14,8 +14,6 @@ export interface PhoneOtpWidgetIndiaProps {
   className?: string;
   disabled?: boolean;
   hideLabel?: boolean;
-  /** If true, accept a valid 10-digit India number only (no send/verify OTP). */
-  otpBypass?: boolean;
 }
 
 const OTP_LENGTH = 6;
@@ -26,8 +24,7 @@ const PhoneOtpWidgetIndia: React.FC<PhoneOtpWidgetIndiaProps> = ({
   purpose,
   className,
   disabled,
-  hideLabel,
-  otpBypass = false
+  hideLabel
 }) => {
   const [phoneInput, setPhoneInput] = useState('');
   const [phoneError, setPhoneError] = useState<string | null>(null);
@@ -82,21 +79,11 @@ const PhoneOtpWidgetIndia: React.FC<PhoneOtpWidgetIndiaProps> = ({
   // Auto-send OTP when user enters valid 10-digit number (no button click)
   const sentForPhoneRef = useRef<string | null>(null);
   useEffect(() => {
-    if (otpBypass) return;
     if (!phone10 || !isPhoneValid || disabled || otpSent || status !== 'idle') return;
     if (sentForPhoneRef.current === phone10) return; // already sent for this number
     sentForPhoneRef.current = phone10;
     handleSendOtp();
-  }, [otpBypass, phone10, isPhoneValid, disabled, otpSent, status, handleSendOtp]);
-
-  const bypassNotifiedPhoneRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!otpBypass || !phone10 || !isPhoneValid || disabled) return;
-    if (bypassNotifiedPhoneRef.current === phone10) return;
-    bypassNotifiedPhoneRef.current = phone10;
-    setStatus('verified');
-    onVerified(phone10);
-  }, [otpBypass, phone10, isPhoneValid, disabled, onVerified]);
+  }, [phone10, isPhoneValid, disabled, otpSent, status, handleSendOtp]);
 
   const handleResend = useCallback(async () => {
     if (resendSeconds > 0 || !phone10 || disabled) return;
@@ -128,7 +115,6 @@ const PhoneOtpWidgetIndia: React.FC<PhoneOtpWidgetIndiaProps> = ({
   const prevOtpLenRef = useRef(0);
   const verifyingRef = useRef(false);
   useEffect(() => {
-    if (otpBypass) return;
     const len = otpDigits.length;
     const justBecameSix = prevOtpLenRef.current < OTP_LENGTH && len === OTP_LENGTH;
     prevOtpLenRef.current = len;
@@ -154,7 +140,7 @@ const PhoneOtpWidgetIndia: React.FC<PhoneOtpWidgetIndiaProps> = ({
       .finally(() => {
         verifyingRef.current = false;
       });
-  }, [otpBypass, otpDigits, phone10, purpose, disabled, onVerified, status]);
+  }, [otpDigits, phone10, purpose, disabled, onVerified, status]);
 
   const showPhoneError = phoneInput.length === 10 && !isPhoneValid ? (phoneError ?? 'Invalid phone number') : null;
   // Only use server / OTP errors here so we don't duplicate the phone error line.
@@ -183,12 +169,7 @@ const PhoneOtpWidgetIndia: React.FC<PhoneOtpWidgetIndiaProps> = ({
           placeholder={hideLabel ? '10-digit mobile' : 'Enter 10-digit mobile number'}
           value={phoneInput}
           onChange={handlePhoneChange}
-          disabled={
-            disabled ||
-            (otpBypass
-              ? status === 'verified'
-              : otpSent || status === 'sending' || status === 'verifying' || status === 'verified')
-          }
+          disabled={disabled || otpSent || status === 'sending' || status === 'verifying' || status === 'verified'}
           className={cn(
             'w-full focus-visible:ring-0 focus-visible:ring-offset-0',
             hideLabel &&
@@ -196,17 +177,14 @@ const PhoneOtpWidgetIndia: React.FC<PhoneOtpWidgetIndiaProps> = ({
           )}
           aria-invalid={!!showPhoneError}
         />
-        {status === 'sending' && !otpBypass && <p className="text-xs text-slate-500">Sending OTP…</p>}
-        {otpBypass && isPhoneValid && status !== 'verified' && (
-          <p className="text-xs text-slate-500">Enter a valid 10-digit number — no OTP required for this group.</p>
-        )}
+        {status === 'sending' && <p className="text-xs text-slate-500">Sending OTP…</p>}
         {showPhoneError && <p className="text-xs text-red-600">Invalid phone number</p>}
         {!isPhoneValid && phoneInput.length > 0 && phoneInput.length < 10 && (
           <p className="text-xs text-slate-500">Enter 10 digits (India mobile only)</p>
         )}
       </div>
 
-      {!otpBypass && otpSent && (status === 'waiting' || status === 'verifying' || status === 'verified') && (
+      {otpSent && (status === 'waiting' || status === 'verifying' || status === 'verified') && (
         <div className={cn('space-y-2', !hideLabel && 'pt-1')}>
           {!hideLabel && (
             <label className="text-sm font-medium text-slate-700" htmlFor="otp-india">
@@ -252,9 +230,7 @@ const PhoneOtpWidgetIndia: React.FC<PhoneOtpWidgetIndiaProps> = ({
       )}
 
       {displayError && <p className="text-xs text-red-600 mt-2">{displayError}</p>}
-      {status === 'verified' && (
-        <p className="text-xs text-green-700 mt-2">{otpBypass ? 'Phone number accepted' : 'Phone verified'}</p>
-      )}
+      {status === 'verified' && <p className="text-xs text-green-700 mt-2">Phone verified</p>}
     </div>
   );
 };

@@ -29,10 +29,6 @@ interface Errors {
   size: string;
 }
 
-const VERIFIED_MAX_AGE_MINUTES = Number(import.meta.env.VITE_OTP_VERIFIED_MAX_AGE_MINUTES || 30);
-
-
-
 export const useJoinGroup = (groupId: string | undefined) => {
   const navigate = useNavigate();
   const { getGroup, isLoading } = useCollage();
@@ -191,7 +187,7 @@ export const useJoinGroup = (groupId: string | undefined) => {
     }
 
     if (!verifiedPhone || !isPhoneVerified) {
-      toast.error('Please verify your phone number before joining.');
+      toast.error('Please enter a valid 10-digit mobile number before joining.');
       return;
     }
 

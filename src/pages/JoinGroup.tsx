@@ -6,14 +6,8 @@ import { Label } from "@/components/ui/label";
 import { ArrowLeft, Upload, Users, Calendar, Vote, CheckCircle, AlertCircle, ChevronLeft, ChevronRight } from "lucide-react";
 import React, { lazy, Suspense, useRef } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import PhoneOtpWidgetIndia from "@/components/otp/PhoneOtpWidgetIndia";
-
-/** Must match backend `JOIN_GROUP_OTP_BYPASS_IDS` in groupController joinGroup. */
-const JOIN_OTP_BYPASS_GROUP_IDS = new Set([
-  "69f43aefac0f64212dddbcd6",
-  "69f38585ac0f64212ddda4a4"
-]);
 import { useJoinGroup } from "@/hooks/useJoinGroup";
+import { validatePhoneIndia } from "@/utils/phoneValidationIndia";
 import { useAuth } from "@/context/AuthContext";
 import { getAvailableTemplates, getInitialTemplateIndex } from "@/lib/templateUtils";
 import { MemberPhotoCropper } from "@/components/MemberPhotoCropper";
@@ -63,6 +57,7 @@ const JoinGroup = () => {
 
     isPhoneVerified,
     onPhoneVerified,
+    setPhone,
     joinPricing,
     isThisGroupLeader
   } = useJoinGroup(groupId);
@@ -71,6 +66,31 @@ const JoinGroup = () => {
   const triggerPhotoPicker = () => {
     photoInputRef.current?.click();
   };
+
+  const [joinPhoneDigits, setJoinPhoneDigits] = React.useState("");
+  React.useEffect(() => {
+    setJoinPhoneDigits("");
+    setPhone("");
+    // Intentionally only when the route group changes (not when setPhone identity changes).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groupId]);
+
+  const handleJoinPhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const raw = e.target.value.replace(/\D/g, "").slice(0, 10);
+    setJoinPhoneDigits(raw);
+    setPhone(raw);
+    if (raw.length === 10) {
+      const v = validatePhoneIndia(raw);
+      if (v.valid) onPhoneVerified("+91" + raw);
+    }
+  };
+
+  const joinPhoneValidation =
+    joinPhoneDigits.length === 10 ? validatePhoneIndia(joinPhoneDigits) : { valid: false as const };
+  const joinPhoneError =
+    joinPhoneDigits.length === 10 && !joinPhoneValidation.valid
+      ? joinPhoneValidation.error ?? "Invalid phone number"
+      : null;
 
   // Mobile responsiveness state
   const [isMobile, setIsMobile] = React.useState(false);
@@ -257,13 +277,30 @@ const JoinGroup = () => {
                         </div>
                       </div>
                     ) : (
-                      <PhoneOtpWidgetIndia
-                        purpose="joinGroup"
-                        onVerified={(phone10) => onPhoneVerified('+91' + phone10)}
-                        className="bg-slate-50/70"
-                        disabled={isSubmitting}
-                        otpBypass={Boolean(groupId && JOIN_OTP_BYPASS_GROUP_IDS.has(groupId))}
-                      />
+                      <div className="rounded-lg border border-slate-200 p-4 bg-slate-50/70 space-y-2">
+                        <Label htmlFor="join-mobile" className="text-sm font-medium text-slate-700">
+                          Mobile number (10 digits)
+                        </Label>
+                        <Input
+                          id="join-mobile"
+                          type="tel"
+                          inputMode="numeric"
+                          maxLength={10}
+                          placeholder="Enter 10-digit mobile number"
+                          value={joinPhoneDigits}
+                          onChange={handleJoinPhoneChange}
+                          disabled={isSubmitting || isPhoneVerified}
+                          className="border-slate-200 focus-visible:ring-0 focus-visible:ring-offset-0 focus:border-purple-400"
+                          aria-invalid={!!joinPhoneError}
+                        />
+                        {joinPhoneDigits.length > 0 && joinPhoneDigits.length < 10 && (
+                          <p className="text-xs text-slate-500">Enter 10 digits (India mobile only)</p>
+                        )}
+                        {joinPhoneError && <p className="text-xs text-red-600">{joinPhoneError}</p>}
+                        {isPhoneVerified && (
+                          <p className="text-xs text-green-700">Phone number saved for this join</p>
+                        )}
+                      </div>
                     )}
 
                     <div className="space-y-2">

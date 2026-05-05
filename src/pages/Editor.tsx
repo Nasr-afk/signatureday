@@ -596,7 +596,7 @@ const Editor = () => {
       : pricePerMember === 139
         ? '₹139 per person — standard rate for groups created without a referral.'
         : 'Per-person rate stored for this class.';
-  const isLeader = user?.id === group.leaderId;
+  const isLeader = user?.id === group.leaderId || user?.isAdmin;
 
   // Determine which member count to use based on toggle
   const displayMemberCount = showCurrentMembers ? group.members.length : group.totalMembers;
